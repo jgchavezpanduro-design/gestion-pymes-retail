@@ -1,0 +1,1880 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Frutería Ramiro</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --navy:#0C447C;--teal:#0F6E56;--amber:#854F0B;--red:#A32D2D;--gray:#5F5E5A;
+  --lnavy:#E6F1FB;--lteal:#E1F5EE;--lamber:#FAEEDA;--lred:#FCEBEB;--lgray:#F1EFE8;--lgreen:#EAF3DE;
+  --success:#1D9E75;--warn:#BA7517;--danger:#A32D2D;
+  --bg:#f8f8f6;--card:#fff;--border:#D3D1C7;--text:#2C2C2A;--muted:#888780;
+  --r:8px;--r2:12px;
+}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+#login-screen{display:flex;align-items:center;justify-content:center;min-height:100vh;background:var(--navy)}
+.login-box{background:#fff;border-radius:16px;padding:2rem;width:340px;box-shadow:0 8px 32px rgba(0,0,0,.18)}
+.login-logo{font-size:22px;font-weight:700;color:var(--navy);margin-bottom:4px}
+.login-sub{font-size:13px;color:var(--muted);margin-bottom:24px}
+.form-group{margin-bottom:14px}
+.form-group label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.form-group input{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r);font-size:14px;outline:none}
+.form-group input:focus{border-color:var(--navy)}
+.btn{padding:10px 18px;border:none;border-radius:var(--r);cursor:pointer;font-size:13px;font-weight:600}
+.btn-primary{background:var(--navy);color:#fff}
+.btn-primary-full{background:var(--navy);color:#fff;width:100%}
+.btn-primary:hover{opacity:.9}
+.btn-sm{padding:5px 12px;font-size:12px;border-radius:var(--r);cursor:pointer;border:1px solid var(--border);background:#fff;color:var(--text)}
+.btn-sm:hover{background:var(--lgray)}
+.btn-success{background:var(--success);color:#fff;border:none}
+.btn-warn{background:var(--lamber);color:var(--amber);border:1px solid var(--amber)}
+.btn-danger{background:var(--lred);color:var(--danger);border:none}
+.btn-info{background:var(--lnavy);color:var(--navy);border:none}
+#app{display:none}
+.sidebar{position:fixed;top:0;left:0;width:220px;height:100vh;background:var(--navy);padding:0;overflow-y:auto;z-index:100}
+.sidebar-header{padding:20px 16px 12px;border-bottom:1px solid rgba(255,255,255,.1)}
+.sidebar-title{font-size:15px;font-weight:700;color:#fff}
+.sidebar-sub{font-size:11px;color:rgba(255,255,255,.5);margin-top:2px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:11px 16px;color:rgba(255,255,255,.7);cursor:pointer;font-size:13px;border-left:3px solid transparent;transition:all .15s}
+.nav-item:hover{background:rgba(255,255,255,.08);color:#fff}
+.nav-item.active{background:rgba(255,255,255,.12);color:#fff;border-left-color:#fff}
+.nav-icon{font-size:16px;min-width:20px;text-align:center}
+.nav-section{padding:12px 16px 4px;font-size:10px;font-weight:700;color:rgba(255,255,255,.3);letter-spacing:.08em;text-transform:uppercase}
+.main{margin-left:220px;min-height:100vh;padding:24px}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:10px}
+.page-title{font-size:20px;font-weight:700;color:var(--text)}
+.page-sub{font-size:13px;color:var(--muted);margin-top:2px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--r2);padding:16px 18px;margin-bottom:14px}
+.card-title{font-size:14px;font-weight:700;margin-bottom:12px;color:var(--text)}
+.grid{display:grid;gap:14px}
+.grid-2{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+.grid-3{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.metric{background:var(--lgray);border-radius:var(--r);padding:14px 16px}
+.metric-val{font-size:22px;font-weight:700;color:var(--text)}
+.metric-label{font-size:11px;color:var(--muted);margin-top:2px}
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:2px 9px;border-radius:20px}
+.b-nuevo{background:var(--lnavy);color:var(--navy)}
+.b-preparando{background:var(--lamber);color:var(--amber)}
+.b-listo{background:var(--lgreen);color:var(--teal)}
+.b-entregado{background:var(--lgray);color:var(--muted)}
+.b-cancelado{background:var(--lred);color:var(--danger)}
+.b-pendiente{background:var(--lamber);color:var(--amber)}
+.b-vencido{background:var(--lred);color:var(--danger)}
+.b-pagado{background:var(--lgreen);color:var(--teal)}
+.b-parcial{background:var(--lnavy);color:var(--navy)}
+.b-contado{background:var(--lgreen);color:var(--teal)}
+.b-credito{background:var(--lamber);color:var(--amber)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11px;color:var(--muted);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--border);text-transform:uppercase;letter-spacing:.04em}
+td{padding:10px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:var(--lgray)}
+.form-row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.fg{display:flex;flex-direction:column;gap:4px;flex:1;min-width:130px}
+.fg label{font-size:12px;color:var(--muted)}
+.fg input,.fg select,.fg textarea{padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;outline:none;background:#fff;color:var(--text)}
+.fg input:focus,.fg select:focus{border-color:var(--navy)}
+.sep{border:none;border-top:1px solid var(--border);margin:14px 0}
+.page{display:none}.page.active{display:block}
+.alert-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
+.alert-row:last-child{border-bottom:none}
+.empty{text-align:center;padding:30px;color:var(--muted);font-size:13px}
+.tag-vencido{color:var(--danger);font-weight:600;font-size:12px}
+.tag-ok{color:var(--success);font-size:12px}
+.tag-pronto{color:var(--warn);font-size:12px}
+select.estado-select{border:none;background:transparent;font-size:12px;font-weight:600;cursor:pointer;padding:2px 4px}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;align-items:center;justify-content:center}
+.modal-overlay.show{display:flex}
+.modal{background:#fff;border-radius:var(--r2);padding:20px 24px;width:90%;max-width:560px;max-height:88vh;overflow-y:auto}
+.modal-title{font-size:16px;font-weight:700;margin-bottom:16px;color:var(--text)}
+.items-list{border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin-bottom:8px;min-height:40px}
+.item-row{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.item-row:last-child{border-bottom:none}
+.item-row input,.item-row select{padding:5px 8px;border:1px solid var(--border);border-radius:var(--r);font-size:12px;background:#fff}
+.nota-num{font-size:11px;color:var(--muted);font-family:monospace}
+.alerta-credito{background:var(--lred);border:1px solid #F09595;border-radius:var(--r);padding:8px 12px;font-size:12px;color:var(--danger);margin-bottom:8px;display:none}
+@media print{
+  .sidebar,.topbar button,.btn,.nav-item,.modal-overlay,#selector-negocio-wrap{display:none!important}
+  .main{margin-left:0!important;padding:8px!important}
+  .card{border:1px solid #ddd!important;box-shadow:none!important}
+  .page{display:block!important}
+  .page:not(.active){display:none!important}
+  table{font-size:11px}
+  .metric{background:#f5f5f5!important}
+}
+@media(max-width:680px){
+  .sidebar{transform:translateX(-220px);transition:transform .2s}
+  .sidebar.open{transform:translateX(0)}
+  .main{margin-left:0;padding:16px}
+  .grid-2,.grid-3{grid-template-columns:1fr 1fr}
+}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+
+<div id="login-screen">
+  <div class="login-box">
+    <div class="login-logo">Frutería Ramiro</div>
+    <div class="login-sub">Sistema administrativo</div>
+    <div class="form-group">
+      <label>Correo electrónico</label>
+      <input type="email" id="login-email" value="admin@gestion.com" placeholder="correo@ejemplo.com">
+    </div>
+    <div class="form-group">
+      <label>Contraseña</label>
+      <input type="password" id="login-pass" value="password" placeholder="••••••••">
+    </div>
+    <div id="login-error" style="color:var(--danger);font-size:12px;margin-bottom:10px;display:none"></div>
+    <button class="btn btn-primary-full" onclick="doLogin()">Entrar</button>
+  </div>
+</div>
+
+<div id="app">
+  <div class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-title">Frutería Ramiro</div>
+      <div class="sidebar-sub" id="sidebar-usuario">Cargando...</div>
+    </div>
+    <div id="nav-admin" style="display:none">
+      <div class="nav-section">Admin</div>
+      <div class="nav-item active" onclick="goPage('dashboard')"><span class="nav-icon">◈</span> Panel general</div>
+      <div class="nav-item" onclick="goPage('negocios')"><span class="nav-icon">◉</span> Negocios</div>
+    </div>
+    <div class="nav-section">Operación</div>
+    <div class="nav-item" onclick="goPage('pedidos')"><span class="nav-icon">◎</span> Pedidos</div>
+    <div class="nav-item" onclick="goPage('clientes')"><span class="nav-icon">◑</span> Clientes</div>
+    <div class="nav-item" onclick="goPage('productos')"><span class="nav-icon">◈</span> Productos y precios</div>
+    <div class="nav-item" onclick="goPage('cxc')"><span class="nav-icon">▲</span> Por cobrar (CxC)</div>
+    <div class="nav-item" onclick="goPage('cxp')"><span class="nav-icon">▼</span> Por pagar (CxP)</div>
+    <div class="nav-item" onclick="goPage('gastos')"><span class="nav-icon">◆</span> Gastos fijos</div>
+    <div class="nav-item" onclick="goPage('reporte')"><span class="nav-icon">◇</span> Reporte mensual</div>
+    <div class="nav-section">Cuenta</div>
+    <div class="nav-item" onclick="goPage('configuracion')"><span class="nav-icon">⚙</span> Configuración</div>
+    <div class="nav-item" onclick="doLogout()"><span class="nav-icon">←</span> Salir</div>
+  </div>
+
+  <div class="main">
+    <!-- DASHBOARD -->
+    <div class="page active" id="page-dashboard">
+      <div class="topbar">
+        <div><div class="page-title">Panel general</div><div class="page-sub" id="dash-fecha"></div></div>
+        <div id="selector-negocio-wrap" style="display:none">
+          <select id="selector-negocio" onchange="cambiarNegocio()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px">
+            <option value="">Selecciona negocio...</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-3" id="dash-metrics" style="margin-bottom:16px"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">
+        <div class="card"><div class="card-title">Pedidos de hoy</div><div id="dash-pedidos-hoy"></div></div>
+        <div class="card"><div class="card-title">Cobros vencidos</div><div id="dash-alertas"></div></div>
+      </div>
+      <div class="card"><div class="card-title">Ventas últimos 7 días</div><canvas id="chart-ventas" height="80"></canvas></div>
+    </div>
+
+    <!-- NEGOCIOS -->
+    <div class="page" id="page-negocios">
+      <div class="topbar">
+        <div><div class="page-title">Negocios registrados</div></div>
+        <button class="btn btn-sm btn-info" onclick="showModal('modal-negocio')">+ Nuevo negocio</button>
+      </div>
+      <div class="card"><table><thead><tr><th>Nombre</th><th>Tipo</th><th>Teléfono</th><th></th></tr></thead>
+        <tbody id="tabla-negocios"></tbody></table></div>
+    </div>
+
+    <!-- PEDIDOS -->
+    <div class="page" id="page-pedidos">
+      <div class="topbar">
+        <div>
+          <div class="page-title">Pedidos</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center">
+            <input type="date" id="fecha-pedidos" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--r)" onchange="loadPedidos()">
+            <span style="font-size:12px;color:var(--muted)">a</span>
+            <input type="date" id="fecha-pedidos-fin" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--r)" onchange="loadPedidos()">
+            <input id="buscar-cliente-pedidos" placeholder="Buscar cliente..." style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--r);width:150px" oninput="loadPedidos()">
+            <select id="filtro-estado-pedidos" onchange="loadPedidos()" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--r)">
+              <option value="">Todos</option>
+              <option value="nuevo">Nuevo</option>
+              <option value="preparando">Preparando</option>
+              <option value="listo">Listo</option>
+              <option value="entregado">Entregado</option>
+              <option value="cancelado">Cancelado</option>
+            </select>
+            <button class="btn btn-sm" onclick="limpiarFiltrosPedidos()">Limpiar</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-sm" onclick="window.print()">Imprimir</button>
+          <button class="btn btn-sm" onclick="exportarExcel('pedidos')">Excel</button>
+          <button class="btn btn-sm btn-info" onclick="abrirModalPedido()">+ Nuevo pedido</button>
+        </div>
+      </div>
+      <div class="grid grid-3" id="pedidos-metrics" style="margin-bottom:14px"></div>
+      <div class="card" style="overflow-x:auto"><table><thead><tr><th>Nota #</th><th>Cliente</th><th>Productos</th><th>Total</th><th>Estado</th><th>Pago</th><th></th></tr></thead>
+        <tbody id="tabla-pedidos"></tbody></table></div>
+    </div>
+
+    <!-- CLIENTES -->
+    <div class="page" id="page-clientes">
+      <div class="topbar">
+        <div><div class="page-title">Clientes</div></div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-sm" onclick="exportarExcel('clientes')">Excel</button>
+          <button class="btn btn-sm btn-info" onclick="showModal('modal-cliente')">+ Nuevo cliente</button>
+        </div>
+      </div>
+      <div class="card" style="overflow-x:auto"><table><thead><tr><th>Nombre</th><th>RFC</th><th>Teléfono</th><th>Crédito</th><th>Límite</th><th>Compras 30d</th><th>Net Profit 30d</th><th>Notas</th><th></th></tr></thead>
+        <tbody id="tabla-clientes"></tbody></table></div>
+    </div>
+
+    <!-- PRODUCTOS -->
+    <div class="page" id="page-productos">
+      <div class="topbar">
+        <div>
+          <div class="page-title">Productos y precios</div>
+          <input id="buscar-producto" placeholder="Buscar producto..." style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--r);width:200px;margin-top:6px" oninput="filtrarProductos()">
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-sm" onclick="exportarExcel('productos')">Excel</button>
+          <button class="btn btn-sm btn-info" onclick="showModal('modal-producto')">+ Agregar producto</button>
+        </div>
+      </div>
+      <div class="card" style="overflow-x:auto"><table><thead><tr><th>Producto</th><th>Unidad</th><th>Costo compra</th><th>% Merma</th><th>Costo real</th><th>Precio venta</th><th>Ganancia $/u</th><th>Margen %</th><th></th></tr></thead>
+        <tbody id="tabla-productos"></tbody></table></div>
+    </div>
+
+    <!-- CxC -->
+    <div class="page" id="page-cxc">
+      <div class="topbar">
+        <div>
+          <div class="page-title">Cuentas por cobrar</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center">
+            <input id="cxc-buscar" placeholder="Buscar cliente..." style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--r);width:160px" oninput="filtrarCxc()">
+            <select id="cxc-estado" onchange="filtrarCxc()" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--r)">
+              <option value="">Todos</option>
+              <option value="pendiente">Pendiente</option>
+              <option value="vencido">Vencido</option>
+              <option value="pagado">Pagado</option>
+            </select>
+            <input type="date" id="cxc-fecha-ini" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--r)" onchange="filtrarCxc()" placeholder="Desde">
+            <input type="date" id="cxc-fecha-fin" style="font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:var(--r)" onchange="filtrarCxc()" placeholder="Hasta">
+            <button class="btn btn-sm" onclick="limpiarFiltrosCxc()">Limpiar</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-sm" onclick="exportarCuentas('cobrar')">PDF</button>
+          <button class="btn btn-sm btn-warn" onclick="estadoCuenta()">Estado de cuenta</button>
+          <button class="btn btn-sm btn-info" onclick="showModalCuenta('cobrar')">+ Registrar</button>
+        </div>
+      </div>
+      <div class="grid grid-3" id="cxc-metrics" style="margin-bottom:14px"></div>
+      <div id="cxc-agrupado"></div>
+    </div>
+
+    <!-- CxP -->
+    <div class="page" id="page-cxp">
+      <div class="topbar">
+        <div><div class="page-title">Cuentas por pagar</div></div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-sm" onclick="exportarCuentas('pagar')">Exportar PDF</button>
+          <button class="btn btn-sm btn-warn" onclick="showModalCuenta('pagar')">+ Registrar</button>
+        </div>
+      </div>
+      <div class="grid grid-3" id="cxp-metrics" style="margin-bottom:14px"></div>
+      <div class="card" style="overflow-x:auto"><table><thead><tr><th>Proveedor</th><th>Concepto</th><th>Referencia</th><th>Monto</th><th>Vence</th><th>Días</th><th>Estado</th><th></th></tr></thead>
+        <tbody id="tabla-cxp"></tbody></table></div>
+    </div>
+
+    <!-- GASTOS -->
+    <div class="page" id="page-gastos">
+      <div class="topbar">
+        <div><div class="page-title">Gastos fijos mensuales</div></div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-sm" onclick="exportarExcel('gastos')">Excel</button>
+          <button class="btn btn-sm btn-info" onclick="showModal('modal-gasto')">+ Agregar gasto</button>
+        </div>
+      </div>
+      <div class="card"><table><thead><tr><th>Concepto</th><th>Monto</th><th>¿Varía?</th><th>Notas</th><th></th></tr></thead>
+        <tbody id="tabla-gastos"></tbody></table>
+        <div style="display:flex;justify-content:flex-end;padding:10px 10px 0;border-top:1px solid var(--border);margin-top:4px">
+          <strong>Total mensual: <span id="gastos-total" style="color:var(--navy)">$0</span></strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- REPORTE -->
+    <div class="page" id="page-reporte">
+      <div class="topbar">
+        <div><div class="page-title">Reporte mensual</div></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="month" id="mes-reporte" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px" onchange="loadReporte()">
+          <button class="btn btn-sm btn-info" onclick="exportarReporte()">Exportar PDF</button>
+        </div>
+      </div>
+      <div id="reporte-contenido"></div>
+    </div>
+
+    <!-- CONFIGURACION -->
+    <div class="page" id="page-configuracion">
+      <div class="topbar">
+        <div><div class="page-title">Configuración</div></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">
+        <div class="card">
+          <div class="card-title">Datos de la empresa</div>
+          <div class="form-group"><label style="font-size:12px;color:var(--muted)">Nombre / Razón social</label><input id="cfg-nombre" placeholder="Ej: Frutería Ramiro S.A. de C.V." style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;margin-top:4px"></div>
+          <div class="form-group"><label style="font-size:12px;color:var(--muted)">RFC</label><input id="cfg-rfc" placeholder="XAXX010101000" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;margin-top:4px;text-transform:uppercase"></div>
+          <div class="form-group"><label style="font-size:12px;color:var(--muted)">Dirección fiscal</label><input id="cfg-direccion" placeholder="Calle, Colonia, Ciudad, CP" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;margin-top:4px"></div>
+          <div class="form-group"><label style="font-size:12px;color:var(--muted)">Teléfono</label><input id="cfg-telefono" placeholder="984 000 0000" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;margin-top:4px"></div>
+          <div class="form-group"><label style="font-size:12px;color:var(--muted)">Email</label><input id="cfg-email" placeholder="contacto@fruteriaramiro.com" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;margin-top:4px"></div>
+          <div class="form-group"><label style="font-size:12px;color:var(--muted)">Nota al pie de notas de venta</label><input id="cfg-nota" placeholder="Ej: Gracias por su preferencia" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;margin-top:4px"></div>
+          <button class="btn btn-primary" style="margin-top:8px" onclick="guardarConfigEmpresa()">Guardar datos</button>
+          <div id="cfg-ok" style="display:none;margin-top:8px;font-size:13px;color:var(--success)">Guardado correctamente</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Usuarios del sistema</div>
+          <div id="lista-usuarios" style="margin-bottom:14px"></div>
+          <div style="border-top:0.5px solid var(--border);padding-top:12px;margin-top:4px">
+            <input type="hidden" id="nu-id">
+            <div style="font-size:13px;font-weight:500;margin-bottom:10px;color:var(--text)" id="nu-titulo">Nuevo usuario</div>
+            <div class="form-group"><label style="font-size:12px;color:var(--muted)">Nombre</label><input id="nu-nombre" placeholder="Nombre completo" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;margin-top:4px"></div>
+            <div class="form-group"><label style="font-size:12px;color:var(--muted)">Email</label><input id="nu-email" placeholder="correo@ejemplo.com" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;margin-top:4px"></div>
+            <div class="form-group"><label style="font-size:12px;color:var(--muted)">Contraseña</label><input type="password" id="nu-pass" placeholder="Mínimo 8 caracteres" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;margin-top:4px"></div>
+            <div class="form-group"><label style="font-size:12px;color:var(--muted)">Rol</label><select id="nu-rol" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;margin-top:4px"><option value="admin">Administrador</option><option value="cliente">Operador</option></select></div>
+            <button class="btn btn-primary" id="nu-btn" style="margin-top:4px;width:100%" onclick="crearUsuario()">Crear usuario</button>
+            <div id="nu-ok" style="display:none;margin-top:8px;font-size:13px;color:var(--success)">Usuario creado correctamente</div>
+            <div id="nu-error" style="display:none;margin-top:8px;font-size:13px;color:var(--danger)"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Repartidores</div>
+        <div id="lista-repartidores" style="margin-bottom:10px"></div>
+        <div style="display:flex;gap:8px">
+          <input id="nuevo-repartidor-nombre" placeholder="Nombre del repartidor" style="flex:2;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px">
+          <button class="btn btn-sm btn-info" onclick="agregarRepartidor()">+ Agregar</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Conceptos de CxP predefinidos</div>
+        <div class="sub" style="margin-bottom:10px;font-size:13px;color:var(--muted)">Estos conceptos aparecen en el menú desplegable al registrar una cuenta por pagar.</div>
+        <div id="lista-conceptos-cxp" style="margin-bottom:10px"></div>
+        <div style="display:flex;gap:8px">
+          <input id="nuevo-concepto-cxp" placeholder="Ej: Pago proveedor frutas" style="flex:1;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px">
+          <button class="btn btn-sm btn-info" onclick="agregarConceptoCxp()">+ Agregar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODALES -->
+<div class="modal-overlay" id="modal-negocio">
+  <div class="modal">
+    <div class="modal-title">Nuevo negocio</div>
+    <input type="hidden" id="n-id">
+    <div class="form-row"><div class="fg"><label>Nombre</label><input id="n-nombre" placeholder="Ej: Frutería La Esperanza"></div></div>
+    <div class="form-row">
+      <div class="fg"><label>Tipo</label><select id="n-tipo"><option value="fruteria">Frutería</option><option value="restaurante">Restaurante</option><option value="abarrotes">Abarrotes</option><option value="proveedor">Proveedor</option><option value="otro">Otro</option></select></div>
+      <div class="fg"><label>Teléfono</label><input id="n-tel" placeholder="9841234567"></div>
+    </div>
+    <div class="form-row"><div class="fg"><label>Dirección</label><input id="n-dir" placeholder="Calle, colonia"></div></div>
+    <div style="display:flex;gap:8px;margin-top:4px">
+      <button class="btn btn-primary" onclick="saveNegocio()">Guardar</button>
+      <button class="btn btn-sm" onclick="hideModal('modal-negocio')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-pedido">
+  <div class="modal">
+    <div class="modal-title">Nuevo pedido</div>
+    <div class="form-row">
+      <div class="fg" style="flex:2;position:relative">
+        <label>Cliente</label>
+        <input id="p-cliente" placeholder="Escribe para buscar..." autocomplete="off" oninput="filtrarClientes(this.value)" onfocus="filtrarClientes(this.value)">
+        <div id="clientes-dropdown" style="display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid var(--border);border-radius:var(--r);z-index:999;max-height:200px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,.12)"></div>
+      </div>
+      <div class="fg"><label>Fecha</label><input type="date" id="p-fecha"></div>
+    </div>
+    <div class="alerta-credito" id="alerta-credito">⚠ Este cliente está cerca o superó su límite de crédito</div>
+    <div id="cliente-info-box" style="display:none;background:var(--lnavy);border-radius:var(--r);padding:10px 12px;margin-bottom:10px;font-size:13px"></div>
+    <div class="form-row">
+      <div class="fg"><label>Hora entrega</label><input type="time" id="p-hora" value="09:00"></div>
+      <div class="fg"><label>Pago</label><select id="p-pago"><option value="contado">Contado</option><option value="credito">Crédito</option><option value="transferencia">Transferencia</option></select></div>
+      <div class="fg" id="fg-vence" style="display:none"><label>Vence el</label><input type="date" id="p-vence" readonly style="background:var(--lgray);color:var(--muted)"></div>
+    </div>
+    <div class="form-row">
+      <div class="fg"><label>Repartidor</label>
+        <select id="p-repartidor" style="padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;background:#fff">
+          <option value="">Sin asignar</option>
+        </select>
+      </div>
+    </div>
+    <div class="fg" style="margin-bottom:10px"><label>Notas</label><input id="p-notas" placeholder="Instrucciones especiales"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div class="card-title" style="margin:0">Productos del pedido</div>
+      <button class="btn btn-sm btn-info" id="btn-cargar-preset" style="display:none" onclick="cargarProductosCliente()">Cargar habituales</button>
+    </div>
+    <div id="pedido-items-list"></div>
+    <button class="btn btn-sm" onclick="addItemRow()" style="margin:8px 0 12px">+ Agregar producto</button>
+    <div id="pedido-total-preview" style="font-size:15px;font-weight:700;text-align:right;margin-bottom:12px;color:var(--navy)"></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-primary" onclick="savePedido()">Registrar pedido</button>
+      <button class="btn btn-sm" onclick="cerrarModalPedido()">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-cliente">
+  <div class="modal">
+    <div class="modal-title" id="modal-cliente-title">Nuevo cliente</div>
+    <input type="hidden" id="cl-id">
+    <div class="form-row">
+      <div class="fg" style="flex:2"><label>Nombre</label><input id="cl-nombre" placeholder="Ej: Restaurante El Rincón"></div>
+      <div class="fg"><label>Teléfono</label><input id="cl-tel" placeholder="9841234567"></div>
+    </div>
+    <div class="form-row">
+      <div class="fg"><label>RFC</label><input id="cl-rfc" placeholder="XAXX010101000" style="text-transform:uppercase"></div>
+      <div class="fg"><label>Dirección</label><input id="cl-dir" placeholder="Calle, colonia"></div>
+    </div>
+    <div class="form-row">
+      <div class="fg"><label>Días de crédito</label><input type="number" id="cl-dias" min="0" value="0" placeholder="0 = contado"></div>
+      <div class="fg"><label>Límite de crédito ($)</label><input type="number" id="cl-limite" min="0" value="0"></div>
+    </div>
+    <div class="fg" style="margin-bottom:12px"><label>Notas</label><input id="cl-notas" placeholder="Ej: Paga los viernes, factura requerida..."></div>
+    <div class="sep"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <div class="card-title" style="margin:0">Productos habituales</div>
+      <button class="btn btn-sm btn-info" onclick="addClienteProductoRow()">+ Agregar</button>
+    </div>
+    <div id="cl-productos-list" style="margin-bottom:12px"></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-primary" onclick="saveCliente()">Guardar</button>
+      <button class="btn btn-sm" onclick="hideModal('modal-cliente')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-producto">
+  <div class="modal">
+    <div class="modal-title">Producto</div>
+    <input type="hidden" id="prod-id">
+    <div class="form-row">
+      <div class="fg" style="flex:2"><label>Nombre</label><input id="prod-nombre" placeholder="Ej: Papa"></div>
+      <div class="fg"><label>Unidad</label><select id="prod-unidad"><option>kg</option><option>pz</option><option>L</option><option>g</option><option>manojo</option><option>caja</option></select></div>
+    </div>
+    <div class="form-row">
+      <div class="fg"><label>Costo compra ($)</label><input type="number" id="prod-costo" step="0.01" min="0"></div>
+      <div class="fg"><label>% Merma</label><input type="number" id="prod-merma" step="1" min="0" max="99" value="0"></div>
+      <div class="fg"><label>Precio venta ($)</label><input type="number" id="prod-precio" step="0.01" min="0"></div>
+    </div>
+    <div style="background:var(--lnavy);border-radius:var(--r);padding:10px 12px;font-size:12px;margin-bottom:12px" id="prod-preview"></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-primary" onclick="saveProducto()">Guardar</button>
+      <button class="btn btn-sm" onclick="hideModal('modal-producto')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-cuenta">
+  <div class="modal">
+    <div class="modal-title" id="modal-cuenta-title">Registrar</div>
+    <input type="hidden" id="cuenta-tipo">
+    <div class="form-row">
+      <div class="fg" style="flex:2"><label id="cuenta-cp-label">Cliente / Proveedor</label><input id="cuenta-cp" placeholder="Nombre"></div>
+    </div>
+    <div class="form-row">
+      <div class="fg" style="flex:2">
+        <label>Concepto</label>
+        <input id="cuenta-concepto" placeholder="Descripción" list="conceptos-list">
+        <datalist id="conceptos-list">
+          <option value="Renta local">
+          <option value="Electricidad CFE">
+          <option value="Agua">
+          <option value="Gas LP">
+          <option value="Internet y teléfono">
+          <option value="Nómina empleados">
+          <option value="Compra de mercancía">
+          <option value="Crédito proveedor">
+          <option value="Servicio administrativo">
+          <option value="Mantenimiento equipo">
+          <option value="Gasolina reparto">
+          <option value="Bolsas y empaques">
+        </datalist>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="fg"><label>N° referencia / recibo</label><input id="cuenta-ref" placeholder="Ej: Recibo CFE 001234"></div>
+      <div class="fg"><label>Monto ($)</label><input type="number" id="cuenta-monto" step="0.01" min="0"></div>
+    </div>
+    <div class="form-row">
+      <div class="fg"><label>Fecha emisión</label><input type="date" id="cuenta-emision"></div>
+      <div class="fg"><label>Fecha vencimiento</label><input type="date" id="cuenta-vence"></div>
+    </div>
+    <div class="fg" style="margin-bottom:12px"><label>Notas</label><input id="cuenta-notas" placeholder="Observaciones"></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-primary" onclick="saveCuenta()">Guardar</button>
+      <button class="btn btn-sm" onclick="hideModal('modal-cuenta')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-gasto">
+  <div class="modal">
+    <div class="modal-title">Gasto fijo</div>
+    <input type="hidden" id="gasto-id">
+    <div class="form-row"><div class="fg"><label>Concepto</label><input id="gasto-concepto" placeholder="Ej: Renta local"></div></div>
+    <div class="form-row">
+      <div class="fg"><label>Monto mensual ($)</label><input type="number" id="gasto-monto" step="0.01" min="0"></div>
+      <div class="fg"><label>¿Varía?</label><select id="gasto-variable"><option value="0">No (fijo)</option><option value="1">Sí (estimado)</option></select></div>
+    </div>
+    <div class="fg" style="margin-bottom:12px"><label>Notas</label><input id="gasto-notas" placeholder="Observaciones"></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-primary" onclick="saveGasto()">Guardar</button>
+      <button class="btn btn-sm" onclick="hideModal('modal-gasto')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script>
+const API='/api';
+let token=localStorage.getItem('token');
+let usuario=JSON.parse(localStorage.getItem('usuario')||'null');
+let negocioActual=null;
+let repartidoresCache=[];
+let productosCache=[];
+let negociosCache=[];
+let clientesCache=[];
+let clienteSeleccionado=null;
+let notaCounter=parseInt(localStorage.getItem('nota_counter')||'0');
+let chartVentas=null;
+
+const fmt=n=>'$'+Number(n||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2});
+const hoy=()=>new Date().toISOString().split('T')[0];
+const mesActual=()=>new Date().toISOString().substring(0,7);
+const numNota=()=>{notaCounter++;localStorage.setItem('nota_counter',notaCounter);return String(notaCounter).padStart(4,'0');};
+
+async function api(method,path,body){
+  const opts={method,headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}};
+  if(body) opts.body=JSON.stringify(body);
+  const r=await fetch(API+path,opts);
+  if(r.status===401){doLogout();return null;}
+  return r.json();
+}
+
+async function doLogin(){
+  const email=document.getElementById('login-email').value;
+  const pass=document.getElementById('login-pass').value;
+  const r=await fetch(API+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:pass})});
+  const data=await r.json();
+  if(!r.ok){document.getElementById('login-error').style.display='block';document.getElementById('login-error').textContent=data.error||'Error';return;}
+  token=data.token;usuario=data.usuario;
+  localStorage.setItem('token',token);localStorage.setItem('usuario',JSON.stringify(usuario));
+  initApp();
+}
+
+function doLogout(){localStorage.removeItem('token');localStorage.removeItem('usuario');location.reload();}
+
+function initApp(){
+  if(!token) return;
+  document.getElementById('login-screen').style.display='none';
+  document.getElementById('app').style.display='block';
+  document.getElementById('sidebar-usuario').textContent=usuario.nombre+' ('+usuario.rol+')';
+  document.getElementById('dash-fecha').textContent=new Date().toLocaleDateString('es-MX',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  document.getElementById('fecha-pedidos').value=hoy();
+  document.getElementById('mes-reporte').value=mesActual();
+  if(usuario.rol==='admin'){
+    document.getElementById('nav-admin').style.display='block';
+    document.getElementById('selector-negocio-wrap').style.display='block';
+    loadNegocios().then(()=>{if(negociosCache.length){negocioActual=negociosCache[0].id;document.getElementById('selector-negocio').value=negocioActual;loadDashboard();loadClientesCache();loadProductos();}});
+  } else {
+    negocioActual=usuario.negocio_id;
+    loadDashboard();loadClientesCache();loadProductos();setTimeout(cargarRepartidores,500);
+  }
+}
+
+async function loadNegocios(){
+  const data=await api('GET','/negocios');
+  negociosCache=data||[];
+  const sel=document.getElementById('selector-negocio');
+  sel.innerHTML='<option value="">Todos</option>'+negociosCache.map(n=>`<option value="${n.id}">${n.nombre}</option>`).join('');
+  const tbody=document.getElementById('tabla-negocios');
+  if(tbody) tbody.innerHTML=negociosCache.map(n=>`<tr><td><strong>${n.nombre}</strong></td><td>${n.tipo}</td><td>${n.telefono||'—'}</td><td><button class='btn btn-sm' onclick='editNegocio(${n.id},"${n.nombre}","${n.tipo}","${n.telefono||''}","${n.direccion||''}")'>Editar</button></td></tr>`).join('');
+}
+
+function cambiarNegocio(){
+  negocioActual=document.getElementById('selector-negocio').value||null;
+  loadDashboard();loadClientesCache();loadProductos();
+}
+
+async function loadDashboard(){
+  if(usuario.rol==='admin'){
+    const r=await api('GET','/admin/resumen');
+    if(!r) return;
+    document.getElementById('dash-metrics').innerHTML=`
+      <div class="metric"><div class="metric-val">${r.negocios}</div><div class="metric-label">Negocios activos</div></div>
+      <div class="metric"><div class="metric-val">${r.pedidos_hoy}</div><div class="metric-label">Pedidos hoy</div></div>
+      <div class="metric"><div class="metric-val" style="color:var(--success)">${fmt(r.ventas_hoy)}</div><div class="metric-label">Ventas hoy</div></div>
+      <div class="metric"><div class="metric-val" style="color:var(--amber)">${fmt(r.cxc_total)}</div><div class="metric-label">Por cobrar</div></div>
+      <div class="metric"><div class="metric-val" style="color:var(--danger)">${r.alertas_vencidas}</div><div class="metric-label">Cobros vencidos</div></div>`;
+  }
+  const nid=negocioActual;
+  if(!nid) return;
+  const pedidos=await api('GET',`/pedidos?negocio_id=${nid}&fecha=${hoy()}`);
+  const alertas=await api('GET',`/cuentas?negocio_id=${nid}&tipo=cobrar`);
+  const pEl=document.getElementById('dash-pedidos-hoy');
+  if(pedidos&&pedidos.length){
+    pEl.innerHTML=pedidos.slice(0,5).map(p=>`<div class="alert-row"><div><strong>${p.cliente_nombre||'Sin nombre'}</strong><div style="font-size:12px;color:var(--muted)">${p.items_resumen||''}</div></div><span class="badge b-${p.estado}">${p.estado}</span></div>`).join('');
+  } else pEl.innerHTML='<div class="empty">Sin pedidos hoy</div>';
+  const vencidos=(alertas||[]).filter(a=>a.estado==='vencido');
+  const proximos=(alertas||[]).filter(a=>a.estado!=='vencido'&&a.estado!=='pagado'&&typeof a.dias_restantes==='number'&&a.dias_restantes<=3);
+  const aEl=document.getElementById('dash-alertas');
+  if(vencidos.length||proximos.length){
+    // Group by client
+    const grupos={};
+    [...vencidos,...proximos].forEach(a=>{
+      if(!grupos[a.contraparte]) grupos[a.contraparte]={vencido:0,pendiente:0,items:[]};
+      grupos[a.contraparte].items.push(a);
+      if(a.estado==='vencido') grupos[a.contraparte].vencido+=parseFloat(a.monto||0);
+      else grupos[a.contraparte].pendiente+=parseFloat(a.monto||0);
+    });
+    const totalV=vencidos.reduce((s,a)=>s+parseFloat(a.monto||0),0);
+    let html=Object.entries(grupos).map(([nombre,g])=>{
+      const uid='grp_'+nombre.replace(/[^a-z0-9]/gi,'_');
+      const total=g.vencido+g.pendiente;
+      return`<div style="border:1px solid var(--border);border-radius:var(--r);margin-bottom:6px;overflow:hidden">
+        <div onclick="document.getElementById('${uid}').style.display=document.getElementById('${uid}').style.display==='none'?'block':'none'"
+          style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;cursor:pointer;background:var(--lgray)">
+          <div>
+            <strong style="font-size:13px">${nombre}</strong>
+            ${g.vencido>0?`<span style="font-size:11px;color:var(--danger);margin-left:8px">⚠ ${fmt(g.vencido)} vencido</span>`:''}
+            ${g.pendiente>0?`<span style="font-size:11px;color:var(--warn);margin-left:8px">⏰ ${fmt(g.pendiente)} pronto</span>`:''}
+          </div>
+          <strong style="color:var(--danger)">${fmt(total)}</strong>
+        </div>
+        <div id="${uid}" style="display:none">
+          ${g.items.map(a=>`<div style="display:flex;justify-content:space-between;padding:8px 12px;border-top:1px solid var(--border);font-size:12px">
+            <span style="color:var(--muted)">${a.concepto}</span>
+            <span style="color:${a.estado==='vencido'?'var(--danger)':'var(--warn)'};font-weight:600">${fmt(a.monto)}</span>
+          </div>`).join('')}
+        </div>
+      </div>`;
+    }).join('');
+    html+=`<div style="display:flex;justify-content:space-between;padding:10px 0 0;border-top:1px solid var(--border);margin-top:4px;font-weight:700"><span>Total vencido</span><span style="color:var(--danger)">${fmt(totalV)}</span></div>`;
+    aEl.innerHTML=html;
+  } else aEl.innerHTML='<div class="empty">✓ Todo al día</div>';
+  cargarGraficaVentas(nid);
+}
+
+async function cargarGraficaVentas(nid){
+  const dias=[];const labels=[];
+  for(let i=6;i>=0;i--){
+    const d=new Date();d.setDate(d.getDate()-i);
+    dias.push(d.toISOString().split('T')[0]);
+    labels.push(d.toLocaleDateString('es-MX',{weekday:'short',day:'numeric'}));
+  }
+  const ventas=await Promise.all(dias.map(f=>api('GET',`/pedidos?negocio_id=${nid}&fecha=${f}`)));
+  const data=ventas.map(ps=>(ps||[]).filter(p=>p.estado!=='cancelado').reduce((s,p)=>s+parseFloat(p.total||0),0));
+  const ctx=document.getElementById('chart-ventas').getContext('2d');
+  if(chartVentas) chartVentas.destroy();
+  chartVentas=new Chart(ctx,{type:'bar',data:{labels,datasets:[{data,backgroundColor:'#B5D4F4',borderColor:'#0C447C',borderWidth:1.5,borderRadius:4}]},options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{callback:v=>'$'+v.toLocaleString('es-MX')}}}}});
+}
+
+async function loadPedidos(){
+  const nid=negocioActual;if(!nid) return;
+  const fecha=document.getElementById('fecha-pedidos').value;
+  const fechaFin=document.getElementById('fecha-pedidos-fin')?.value||'';
+  const buscar=(document.getElementById('buscar-cliente-pedidos')?.value||'').toLowerCase();
+  const estadoF=document.getElementById('filtro-estado-pedidos')?.value||'';
+  let url=`/pedidos?negocio_id=${nid}&fecha=${fecha}`;
+  if(fechaFin) url+=`&fecha_fin=${fechaFin}`;
+  const data=await api('GET',url);
+  let rows=data||[];
+  if(buscar) rows=rows.filter(p=>(p.cliente_nombre||'').toLowerCase().includes(buscar));
+  if(estadoF) rows=rows.filter(p=>p.estado===estadoF);
+  const total=rows.filter(r=>r.estado!=='cancelado').reduce((s,r)=>s+parseFloat(r.total||0),0);
+  const entregado=rows.filter(r=>r.estado==='entregado').reduce((s,r)=>s+parseFloat(r.total||0),0);
+  const credito=rows.filter(r=>r.pago==='credito'&&r.estado!=='cancelado').reduce((s,r)=>s+parseFloat(r.total||0),0);
+  document.getElementById('pedidos-metrics').innerHTML=`
+    <div class="metric"><div class="metric-val">${rows.length}</div><div class="metric-label">Pedidos totales</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--navy)">${fmt(total)}</div><div class="metric-label">Monto total</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--success)">${fmt(entregado)}</div><div class="metric-label">Entregado</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--amber)">${fmt(credito)}</div><div class="metric-label">A crédito</div></div>`;
+  document.getElementById('tabla-pedidos').innerHTML=rows.length?rows.map((p,i)=>`
+    <tr>
+      <td><span class="nota-num">#${String(p.id).padStart(4,'0')}</span></td>
+      <td><strong>${p.cliente_nombre||'—'}</strong><div style="font-size:11px;color:var(--muted)">${p.hora_entrega||''} ${p.repartidor?'· '+p.repartidor:''}</div></td>
+      <td style="font-size:12px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${p.items_resumen||''}">${p.items_resumen||'—'}</td>
+      <td><strong>${fmt(p.total)}</strong></td>
+      <td><select class="estado-select badge b-${p.estado}" onchange="updateEstado(${p.id},this.value)">
+        ${['nuevo','preparando','listo','entregado','cancelado'].map(e=>`<option value="${e}"${e===p.estado?' selected':''}>${e}</option>`).join('')}
+      </select></td>
+      <td><select class="estado-select badge b-${p.pago}" onchange="updatePago(${p.id},this.value)">
+        ${['contado','credito','transferencia'].map(e=>`<option value="${e}"${e===p.pago?' selected':''}>${e}</option>`).join('')}
+      </select></td>
+      <td><button class="btn btn-sm" onclick="verNota(${p.id})">Nota</button></td>
+    </tr>`).join(''):'<tr><td colspan="7" class="empty">Sin pedidos para esta fecha</td></tr>';
+}
+
+async function updateEstado(id,estado){
+  await api('PUT',`/pedidos/${id}/estado`,{estado});
+  loadPedidos();
+}
+
+async function updatePago(id,pago){
+  await api('PUT',`/pedidos/${id}/pago`,{pago});
+  loadPedidos();
+}
+
+async function verNota(id){
+  const items=await api('GET',`/pedidos/${id}/items`);
+  const pedidos=await api('GET',`/pedidos?negocio_id=${negocioActual}&fecha=${document.getElementById('fecha-pedidos').value}`);
+  const pedido=(pedidos||[]).find(p=>p.id===id)||{};
+  const total=(items||[]).reduce((s,i)=>s+parseFloat(i.subtotal||0),0);
+  const fecha=new Date().toLocaleDateString('es-MX',{day:'2-digit',month:'long',year:'numeric'});
+  const cfg=getEmpresaCfg();
+  const w=window.open();
+  w.document.write(`<html><head><style>body{font-family:Arial;padding:24px;max-width:380px;margin:auto}table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;padding:6px 4px;border-bottom:1px solid #ddd;font-size:11px;color:#888}td{padding:6px 4px;border-bottom:1px solid #f5f5f5}@media print{button{display:none}}</style></head>
+  <body>
+    <div style="text-align:center;margin-bottom:16px">
+      <h2 style="font-size:20px;margin:0">${cfg.nombre||'Frutería Ramiro'}</h2>
+      ${cfg.rfc?`<p style="font-size:11px;color:#888;margin:2px 0">RFC: ${cfg.rfc}</p>`:''}
+      ${cfg.direccion?`<p style="font-size:11px;color:#888;margin:2px 0">${cfg.direccion}</p>`:''}
+      ${cfg.telefono?`<p style="font-size:11px;color:#888;margin:2px 0">Tel: ${cfg.telefono}</p>`:''}
+      <p style="font-size:11px;color:#888;margin:2px 0
+      <p style="font-size:12px;color:#888;margin:4px 0">Nota de venta #${String(id).padStart(4,'0')}</p>
+      <p style="font-size:12px;color:#888;margin:0">${fecha}</p>
+    </div>
+    ${pedido.cliente_nombre?`<p style="font-size:13px;margin-bottom:4px"><strong>Cliente:</strong> ${pedido.cliente_nombre}</p>`:''}
+    ${pedido.hora_entrega?`<p style="font-size:12px;color:#888;margin-bottom:12px">Entrega: ${pedido.hora_entrega}</p>`:''}
+    <table>
+      <thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Total</th></tr></thead>
+      <tbody>${(items||[]).map(i=>`<tr><td>${i.producto_nombre}</td><td style="text-align:center">${parseFloat(i.cantidad).toFixed(2)} ${i.unidad}</td><td style="text-align:right">$${parseFloat(i.precio_unitario).toFixed(2)}</td><td style="text-align:right">$${parseFloat(i.subtotal).toFixed(2)}</td></tr>`).join('')}</tbody>
+    </table>
+    <div style="display:flex;justify-content:space-between;font-weight:700;font-size:16px;margin-top:12px;padding-top:8px;border-top:2px solid #000"><span>Total</span><span>${fmt(total)}</span></div>
+    ${pedido.pago==='credito'?`<p style="font-size:12px;color:#888;margin-top:8px">Pago: Crédito</p>`:''}
+    ${pedido.repartidor?`<p style="font-size:12px;color:#888;margin-top:4px">Repartidor: ${pedido.repartidor}</p>`:''}
+    ${pedido.notas?`<p style="font-size:12px;color:#888;margin-top:4px">Nota: ${pedido.notas}</p>`:''}
+    <p style="text-align:center;font-size:12px;color:#aaa;margin-top:20px">${cfg.nota||'¡Gracias por su preferencia!'}</p>
+    <div style="text-align:center;margin-top:12px"><button onclick="window.print()" style="padding:8px 20px;background:#0C447C;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px">Imprimir</button></div>
+  </body></html>`);
+}
+
+async function loadProductos(){
+  const nid=negocioActual;if(!nid) return;
+  const data=await api('GET',`/productos?negocio_id=${nid}`);
+  productosCache=data||[];
+  const tbody=document.getElementById('tabla-productos');
+  if(!tbody) return;
+  tbody.innerHTML=productosCache.length?productosCache.map(p=>{
+    const mc=p.margen_pct>=20?'var(--success)':p.margen_pct>=10?'var(--warn)':'var(--danger)';
+    const ganancia=parseFloat(p.precio_venta)-parseFloat(p.costo_real);
+    return`<tr>
+      <td><strong>${p.nombre}</strong></td>
+      <td>${p.unidad}</td>
+      <td>${fmt(p.costo_compra)}</td>
+      <td>${p.merma_pct}%</td>
+      <td style="color:var(--muted)">${fmt(p.costo_real)}</td>
+      <td><strong>${fmt(p.precio_venta)}</strong></td>
+      <td style="font-weight:700;color:${ganancia>0?'var(--success)':'var(--danger)'}">${fmt(ganancia)}</td>
+      <td style="font-weight:700;color:${mc}">${p.margen_pct}%</td>
+      <td><button class="btn btn-sm" onclick="editProducto(${p.id})">Editar</button></td>
+    </tr>`;
+  }).join(''):'<tr><td colspan="9" class="empty">Sin productos</td></tr>';
+}
+
+function editProducto(id){
+  const p=productosCache.find(x=>x.id===id);if(!p) return;
+  document.getElementById('prod-id').value=id;
+  document.getElementById('prod-nombre').value=p.nombre;
+  document.getElementById('prod-unidad').value=p.unidad;
+  document.getElementById('prod-costo').value=p.costo_compra;
+  document.getElementById('prod-merma').value=p.merma_pct;
+  document.getElementById('prod-precio').value=p.precio_venta;
+  updateProdPreview();showModal('modal-producto');
+}
+
+function updateProdPreview(){
+  const costo=parseFloat(document.getElementById('prod-costo').value)||0;
+  const merma=parseFloat(document.getElementById('prod-merma').value)||0;
+  const precio=parseFloat(document.getElementById('prod-precio').value)||0;
+  const cr=merma<100?costo/(1-merma/100):costo;
+  const margen=precio>0?Math.round((precio-cr)/precio*100):0;
+  const sug=Math.round(cr*1.3);
+  document.getElementById('prod-preview').innerHTML=`Costo real: <strong>${fmt(cr)}</strong> &nbsp;|&nbsp; Margen: <strong style="color:${margen>=20?'var(--success)':margen>=10?'var(--warn)':'var(--danger)'}">${margen}%</strong> &nbsp;|&nbsp; Precio sugerido 30%: <strong>${fmt(sug)}</strong>`;
+}
+
+async function saveProducto(){
+  const id=document.getElementById('prod-id').value;
+  const body={negocio_id:negocioActual,nombre:document.getElementById('prod-nombre').value,unidad:document.getElementById('prod-unidad').value,costo_compra:parseFloat(document.getElementById('prod-costo').value)||0,merma_pct:parseFloat(document.getElementById('prod-merma').value)||0,precio_venta:parseFloat(document.getElementById('prod-precio').value)||0};
+  if(id) await api('PUT',`/productos/${id}`,body);
+  else await api('POST','/productos',body);
+  hideModal('modal-producto');document.getElementById('prod-id').value='';loadProductos();
+}
+
+async function loadClientesCache(){
+  if(!negocioActual) return;
+  const data=await api('GET',`/clientes?negocio_id=${negocioActual}`);
+  clientesCache=data||[];
+}
+
+async function loadClientes(){
+  await loadClientesCache();
+  const hace30=new Date();hace30.setDate(hace30.getDate()-30);
+  const f30=hace30.toISOString().split('T')[0];
+  const peds=await api('GET',`/pedidos?negocio_id=${negocioActual}&fecha=${f30}&fecha_fin=${hoy()}`);
+  const tbody=document.getElementById('tabla-clientes');
+  tbody.innerHTML=clientesCache.length?clientesCache.map(cl=>{
+    const pCli=(peds||[]).filter(p=>(p.cliente_nombre||'').toLowerCase()===cl.nombre.toLowerCase());
+    const totalCompras=pCli.reduce((s,p)=>s+parseFloat(p.total||0),0);
+    const netProfit=totalCompras*0.25;
+    const nombre_safe=cl.nombre.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+    return `<tr>
+      <td><strong>${cl.nombre}</strong></td>
+      <td style="font-size:12px;font-family:monospace">${cl.rfc||'—'}</td>
+      <td>${cl.telefono||'—'}</td>
+      <td>${cl.dias_credito>0?`<span class="badge b-credito">${cl.dias_credito} días</span>`:'<span class="badge b-contado">Contado</span>'}</td>
+      <td>${cl.dias_credito>0?fmt(cl.limite_credito):'—'}</td>
+      <td style="font-weight:600;color:${totalCompras>0?'var(--navy)':'var(--muted)'}">${totalCompras>0?fmt(totalCompras):'—'}</td>
+      <td style="font-weight:600;color:${netProfit>0?'var(--success)':'var(--muted)'}">${netProfit>0?fmt(netProfit):'—'}</td>
+      <td style="font-size:12px;color:var(--muted);max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${cl.notas||'—'}</td>
+      <td style="display:flex;gap:4px">
+        <button class="btn btn-sm btn-info" onclick="historialCliente(${cl.id})">Historial</button>
+        <button class="btn btn-sm" onclick="editCliente(${cl.id})">Editar</button>
+        <button class="btn btn-sm btn-danger" onclick="eliminarCliente(${cl.id})">✕</button>
+      </td>
+    </tr>`;
+  }).join(''):'<tr><td colspan="9" class="empty">Sin clientes registrados</td></tr>';
+}
+
+async function editCliente(id){
+  const c=clientesCache.find(x=>x.id===id);if(!c) return;
+  document.getElementById('cl-id').value=id;
+  document.getElementById('cl-nombre').value=c.nombre;
+  document.getElementById('cl-tel').value=c.telefono||'';
+  document.getElementById('cl-rfc').value=c.rfc||'';
+  document.getElementById('cl-dir').value=c.direccion||'';
+  document.getElementById('cl-dias').value=c.dias_credito||0;
+  document.getElementById('cl-limite').value=c.limite_credito||0;
+  document.getElementById('cl-notas').value=c.notas||'';
+  document.getElementById('modal-cliente-title').textContent='Editar cliente';
+  const prods=await api('GET',`/clientes/${id}/productos`);
+  const lista=document.getElementById('cl-productos-list');
+  lista.innerHTML='';
+  (prods||[]).forEach(p=>addClienteProductoRow(p.producto_nombre,p.cantidad_usual,p.unidad));
+  showModal('modal-cliente');
+}
+
+async function saveCliente(){
+  const id=document.getElementById('cl-id').value;
+  const body={
+    negocio_id:negocioActual,
+    nombre:document.getElementById('cl-nombre').value,
+    telefono:document.getElementById('cl-tel').value,
+    rfc:document.getElementById('cl-rfc').value.toUpperCase(),
+    direccion:document.getElementById('cl-dir').value,
+    dias_credito:parseInt(document.getElementById('cl-dias').value)||0,
+    limite_credito:parseFloat(document.getElementById('cl-limite').value)||0,
+    notas:document.getElementById('cl-notas').value
+  };
+  let cid=id;
+  if(id) await api('PUT',`/clientes/${id}`,body);
+  else{const r=await api('POST','/clientes',body);cid=r?.id;}
+  if(cid){
+    await api('DELETE',`/clientes/${cid}/productos/all`).catch(()=>{});
+    const rows=document.getElementById('cl-productos-list').querySelectorAll('.item-row');
+    for(const r of rows){
+      const inputs=r.querySelectorAll('input,select');
+      const nom=inputs[0].value;const cant=parseFloat(inputs[1].value)||1;const uni=inputs[2].value;
+      if(nom) await api('POST',`/clientes/${cid}/productos`,{producto_nombre:nom,cantidad_usual:cant,unidad:uni});
+    }
+  }
+  hideModal('modal-cliente');
+  document.getElementById('cl-id').value='';
+  document.getElementById('modal-cliente-title').textContent='Nuevo cliente';
+  loadClientes();loadClientesCache();
+}
+
+function addClienteProductoRow(nombre='',cantidad=1,unidad='kg'){
+  const div=document.createElement('div');
+  div.className='item-row';
+  div.style.cssText='display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:0.5px solid var(--border);flex-wrap:wrap';
+  const prodOpts=productosCache.map(p=>`<option value="${p.nombre}">`).join('');
+  const uid='cl'+Date.now()+Math.random().toString(36).substr(2,4);
+  div.innerHTML=`
+    <input list="${uid}" value="${nombre}" placeholder="Buscar producto..." style="flex:2;min-width:100px;padding:6px 8px;border:1px solid var(--border);border-radius:var(--r);font-size:13px">
+    <datalist id="${uid}">${prodOpts}</datalist>
+    <input type="number" step="0.1" min="0" value="${cantidad}" style="width:60px;padding:6px 8px;border:1px solid var(--border);border-radius:var(--r);font-size:13px" placeholder="Cant.">
+    <select style="width:70px;padding:6px 4px;border:1px solid var(--border);border-radius:var(--r);font-size:13px">
+      <option ${unidad==='kg'?'selected':''}>kg</option>
+      <option ${unidad==='pz'?'selected':''}>pz</option>
+      <option ${unidad==='L'?'selected':''}>L</option>
+      <option ${unidad==='g'?'selected':''}>g</option>
+      <option ${unidad==='manojo'?'selected':''}>manojo</option>
+    </select>
+    <button onclick="this.parentElement.remove()" style="background:var(--lred);color:var(--danger);border:none;border-radius:var(--r);padding:5px 9px;cursor:pointer;font-size:13px">✕</button>`;
+  document.getElementById('cl-productos-list').appendChild(div);
+}
+
+function filtrarClientes(q){
+  const dd=document.getElementById('clientes-dropdown');
+  if(!q||q.length<1){dd.style.display='none';return;}
+  const matches=clientesCache.filter(c=>c.nombre.toLowerCase().includes(q.toLowerCase()));
+  if(!matches.length){dd.style.display='none';return;}
+  dd.style.display='block';
+  dd.innerHTML=matches.map(c=>`
+    <div onclick="seleccionarCliente(${c.id},'${c.nombre.replace(/'/g,"\\'")}',${c.dias_credito},${c.limite_credito},'${(c.notas||'').replace(/'/g,"\\'")}','${c.telefono||''}')"
+      style="padding:10px 12px;cursor:pointer;border-bottom:0.5px solid var(--border);font-size:13px"
+      onmouseover="this.style.background='var(--lgray)'" onmouseout="this.style.background=''">
+      <strong>${c.nombre}</strong>
+      ${c.dias_credito>0?`<span style="float:right;font-size:11px;color:var(--amber)">${c.dias_credito}d crédito</span>`:'<span style="float:right;font-size:11px;color:var(--teal)">Contado</span>'}
+      ${c.notas?`<div style="font-size:11px;color:var(--muted)">${c.notas}</div>`:''}
+    </div>`).join('');
+}
+
+async function seleccionarCliente(id,nombre,diasCredito,limiteCredito,notas,telefono){
+  clienteSeleccionado={id,nombre,diasCredito,limiteCredito,notas,telefono};
+  document.getElementById('p-cliente').value=nombre;
+  document.getElementById('clientes-dropdown').style.display='none';
+  const infoBox=document.getElementById('cliente-info-box');
+  infoBox.style.display='block';
+  infoBox.innerHTML=`<div style="display:flex;gap:12px;flex-wrap:wrap"><span><strong style="color:var(--navy)">${nombre}</strong></span>${telefono?`<span style="color:var(--muted)">Tel: ${telefono}</span>`:''} ${diasCredito>0?`<span style="color:var(--amber)">Crédito: ${diasCredito} días — límite ${fmt(limiteCredito)}</span>`:'<span style="color:var(--teal)">Pago contado</span>'} ${notas?`<span style="color:var(--muted)">${notas}</span>`:''}</div>`;
+  if(diasCredito>0){
+    document.getElementById('p-pago').value='credito';
+    document.getElementById('fg-vence').style.display='block';
+    const v=new Date();v.setDate(v.getDate()+diasCredito);
+    document.getElementById('p-vence').value=v.toISOString().split('T')[0];
+    if(limiteCredito>0){
+      const cxc=await api('GET',`/cuentas?negocio_id=${negocioActual}&tipo=cobrar`);
+      const deuda=(cxc||[]).filter(c=>c.contraparte===nombre&&c.estado!=='pagado').reduce((s,c)=>s+parseFloat(c.monto||0),0);
+      const alerta=document.getElementById('alerta-credito');
+      if(deuda>=limiteCredito*0.8){alerta.style.display='block';alerta.textContent=`⚠ Este cliente tiene ${fmt(deuda)} pendiente de ${fmt(limiteCredito)} de límite`;}
+      else alerta.style.display='none';
+    }
+  } else {
+    document.getElementById('p-pago').value='contado';
+    document.getElementById('fg-vence').style.display='none';
+  }
+  document.getElementById('btn-cargar-preset').style.display='inline-block';
+}
+
+async function cargarProductosCliente(){
+  if(!clienteSeleccionado) return;
+  const prods=await api('GET',`/clientes/${clienteSeleccionado.id}/productos`);
+  if(!prods||!prods.length){alert('Este cliente no tiene productos habituales. Agrégalos en la sección Clientes.');return;}
+  document.getElementById('pedido-items-list').innerHTML='';
+  for(const p of prods) addItemRow(p.producto_nombre,p.cantidad_usual,p.unidad);
+  calcTotal();
+}
+
+document.addEventListener('click',e=>{
+  const dd=document.getElementById('clientes-dropdown');
+  if(dd&&!dd.contains(e.target)&&e.target.id!=='p-cliente') dd.style.display='none';
+});
+
+async function abrirModalPedido(){
+  document.getElementById('p-fecha').value=hoy();
+  showModal('modal-pedido');
+  // Fill repartidores selector
+  const sel=document.getElementById('p-repartidor');
+  if(sel&&repartidoresCache.length){
+    sel.innerHTML='<option value="">Sin asignar</option>'+
+      repartidoresCache.filter(r=>r.activo==1).map(r=>`<option value="${r.nombre}">${r.nombre}</option>`).join('');
+  } else if(sel&&!repartidoresCache.length){
+    const data=await api('GET',`/repartidores?negocio_id=${negocioActual}`);
+    repartidoresCache=data||[];
+    sel.innerHTML='<option value="">Sin asignar</option>'+
+      repartidoresCache.filter(r=>r.activo==1).map(r=>`<option value="${r.nombre}">${r.nombre}</option>`).join('');
+  }
+}
+
+function cerrarModalPedido(){
+  hideModal('modal-pedido');
+  document.getElementById('pedido-items-list').innerHTML='';
+  document.getElementById('p-cliente').value='';
+  document.getElementById('p-notas').value='';
+  const pr=document.getElementById('p-repartidor');if(pr) pr.value='';
+  document.getElementById('cliente-info-box').style.display='none';
+  document.getElementById('btn-cargar-preset').style.display='none';
+  document.getElementById('fg-vence').style.display='none';
+  document.getElementById('alerta-credito').style.display='none';
+  document.getElementById('pedido-total-preview').textContent='';
+  clienteSeleccionado=null;
+}
+
+function addItemRow(nombre='',cantidad=1,unidad='kg'){
+  const div=document.createElement('div');
+  div.className='item-row';
+  div.style.cssText='display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:0.5px solid var(--border);flex-wrap:wrap';
+  const prodOpts=productosCache.map(p=>`<option value="${p.nombre}" data-precio="${p.precio_venta}">`).join('');
+  const precio=productosCache.find(p=>p.nombre===nombre)?.precio_venta||'';
+  const uid='dl'+Date.now()+Math.random().toString(36).substr(2,4);
+  div.innerHTML=`
+    <input list="${uid}" value="${nombre}" placeholder="Buscar producto..." style="flex:2;min-width:120px;padding:6px 8px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;background:#fff"
+      oninput="actualizarPrecio(this,'${uid}')">
+    <datalist id="${uid}">${prodOpts}</datalist>
+    <input type="number" step="0.1" min="0" value="${cantidad}" style="width:65px;padding:6px 8px;border:1px solid var(--border);border-radius:var(--r);font-size:13px" oninput="calcTotal()" placeholder="Cant.">
+    <input type="number" step="0.5" min="0" style="width:75px;padding:6px 8px;border:1px solid var(--border);border-radius:var(--r);font-size:13px" oninput="calcTotal()" placeholder="$/u" value="${precio}">
+    <select style="width:72px;padding:6px 4px;border:1px solid var(--border);border-radius:var(--r);font-size:13px">
+      <option ${unidad==='kg'?'selected':''}>kg</option>
+      <option ${unidad==='pz'?'selected':''}>pz</option>
+      <option ${unidad==='L'?'selected':''}>L</option>
+      <option ${unidad==='g'?'selected':''}>g</option>
+      <option ${unidad==='manojo'?'selected':''}>manojo</option>
+    </select>
+    <button onclick="this.parentElement.remove();calcTotal()" style="background:var(--lred);color:var(--danger);border:none;border-radius:var(--r);padding:5px 9px;cursor:pointer;font-size:13px">✕</button>`;
+  document.getElementById('pedido-items-list').appendChild(div);
+  if(precio) calcTotal();
+}
+
+function actualizarPrecio(input, dlId){
+  const nombre=input.value.trim();
+  if(!nombre) return;
+  const prod=productosCache.find(p=>p.nombre.toLowerCase()===nombre.toLowerCase());
+  if(prod){
+    const row=input.closest('.item-row');
+    if(!row) return;
+    const numInputs=row.querySelectorAll('input[type="number"]');
+    // numInputs[0] = cantidad, numInputs[1] = precio
+    const priceInput=numInputs[1];
+    if(priceInput){
+      priceInput.value=prod.precio_venta;
+    }
+    calcTotal();
+  }
+}
+
+function calcTotal(){
+  let total=0;
+  document.getElementById('pedido-items-list').querySelectorAll('.item-row').forEach(r=>{
+    const cant=parseFloat(r.querySelectorAll('input')[0].value)||0;
+    const precio=parseFloat(r.querySelectorAll('input')[1].value)||0;
+    total+=cant*precio;
+  });
+  document.getElementById('pedido-total-preview').textContent=total>0?'Total: '+fmt(total):'';
+}
+
+async function savePedido(){
+  const items=[];
+  document.getElementById('pedido-items-list').querySelectorAll('.item-row').forEach(r=>{
+    const nombre=r.querySelector('input[list]')?.value||'';
+    const numInputs=r.querySelectorAll('input[type="number"]');
+    const cant=parseFloat(numInputs[0]?.value)||0;
+    const precio=parseFloat(numInputs[1]?.value)||0;
+    const unidad=r.querySelector('select')?.value||'kg';
+    if(nombre&&cant&&precio) items.push({producto_nombre:nombre,cantidad:cant,precio_unitario:precio,unidad});
+  });
+  if(!items.length){alert('Agrega al menos un producto');return;}
+  const clienteNombre=clienteSeleccionado?clienteSeleccionado.nombre:document.getElementById('p-cliente').value;
+  await api('POST','/pedidos',{negocio_id:negocioActual,cliente_nombre:clienteNombre,fecha:document.getElementById('p-fecha').value||hoy(),hora_entrega:document.getElementById('p-hora').value,pago:document.getElementById('p-pago').value,notas:document.getElementById('p-notas').value,items});
+  cerrarModalPedido();loadPedidos();
+}
+
+async function loadCuentas(tipo){
+  const nid=negocioActual;if(!nid) return;
+  const data=await api('GET',`/cuentas?negocio_id=${nid}&tipo=${tipo}`);
+  const rows=data||[];
+  if(tipo==='cobrar'){
+    cxcData=rows;
+    filtrarCxc();
+  }
+  const total=rows.reduce((s,r)=>s+parseFloat(r.monto||0),0);
+  const vencidos=rows.filter(r=>r.estado==='vencido');
+  const proximos=rows.filter(r=>r.estado!=='vencido'&&r.estado!=='pagado'&&typeof r.dias_restantes==='number'&&r.dias_restantes<=7);
+  const metricsId=tipo==='cobrar'?'cxc-metrics':'cxp-metrics';
+  const metricsEl=document.getElementById(metricsId);
+  if(metricsEl) metricsEl.innerHTML=`
+    <div class="metric"><div class="metric-val" style="color:${tipo==='cobrar'?'var(--amber)':'var(--danger)'}">${fmt(total)}</div><div class="metric-label">Total ${tipo==='cobrar'?'por cobrar':'por pagar'}</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--danger)">${vencidos.length}</div><div class="metric-label">Vencidos</div></div>
+    <div class="metric"><div class="metric-val" style="color:var(--warn)">${proximos.length}</div><div class="metric-label">Vencen esta semana</div></div>`;
+  if(tipo==='cobrar') return; // CxC uses grouped view via filtrarCxc()
+  const tbody=document.getElementById(`tabla-${tipo==='cobrar'?'cxc':'cxp'}`);
+  tbody.innerHTML=rows.length?rows.map(c=>{
+    const dias=c.dias_restantes;
+    const dt=typeof dias==='number'?(dias<0?`<span class="tag-vencido">${Math.abs(dias)}d vencido</span>`:(dias===0?'<span class="tag-pronto">Hoy</span>':`<span class="${dias<=7?'tag-pronto':'tag-ok'}">${dias}d</span>`)):'—';
+    const notas=c.notas||'';
+    const ref=notas.startsWith('Ref:')?notas.split('—')[0].replace('Ref:','').trim():'—';
+    const pedidoId=c.concepto.match(/Pedido #(\d+)/)?.[1];
+    return`<tr>
+      <td><strong>${c.contraparte}</strong></td>
+      <td style="max-width:110px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.concepto}</td>
+      <td style="font-size:12px;color:var(--muted)">${ref}</td>
+      <td><strong>${fmt(c.monto)}</strong></td>
+      <td style="font-size:12px">${c.fecha_vence?new Date(c.fecha_vence).toLocaleDateString('es-MX'):'—'}</td>
+      <td>${dt}</td>
+      <td><span class="badge b-${c.estado}">${c.estado}</span></td>
+      <td style="display:flex;gap:4px;flex-wrap:wrap">
+        ${pedidoId?`<button class="btn btn-sm btn-info" onclick="verNota(${pedidoId})">Ver nota</button>`:''}
+        ${c.estado!=='pagado'?`
+          <button class="btn btn-sm btn-warn" onclick="abonarCliente('${c.contraparte}')">Abonar</button>
+          <button class="btn btn-sm btn-success" onclick="pagarCuenta(${c.id},'${tipo}')">Pagado</button>
+        `:''}
+        <button class="btn btn-sm btn-danger" onclick="eliminarCuenta(${c.id},'${tipo}')">✕</button>
+      </td>
+    </tr>`;
+  }).join(''):'<tr><td colspan="8" class="empty">Sin cuentas registradas</td></tr>';
+}
+
+async function eliminarCuenta(id,tipo){
+  if(!confirm('¿Eliminar esta cuenta?')) return;
+  await api('DELETE',`/cuentas/${id}`);
+  loadCuentas(tipo);
+}
+
+function exportarCuentas(tipo){
+  const titulo=tipo==='cobrar'?'Cuentas por cobrar':'Cuentas por pagar';
+  const tablaId=tipo==='cobrar'?'tabla-cxc':'tabla-cxp';
+  const tabla=document.getElementById(tablaId).closest('table').outerHTML;
+  const w=window.open('','_blank');
+  w.document.write(`<html><head><title>${titulo}</title><style>body{font-family:Arial;padding:24px;max-width:900px;margin:auto}table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;padding:6px;border-bottom:2px solid #0C447C;font-size:11px;color:#666}td{padding:7px 6px;border-bottom:1px solid #eee}h1{color:#0C447C;margin-bottom:4px}@media print{button{display:none}}</style></head><body><h1>Frutería Ramiro</h1><h2 style="color:#5F5E5A;font-weight:400;font-size:16px">${titulo}</h2><p style="color:#888;font-size:12px;margin-bottom:16px">${new Date().toLocaleDateString('es-MX',{weekday:'long',year:'numeric',month:'long',day:'numeric'})}</p>${tabla}<script>window.print()<\/script></body></html>`);
+}
+
+async function pagarCuenta(id,tipo){await api('PUT',`/cuentas/${id}/pagar`,{parcial:false});loadCuentas(tipo);}
+
+function showModalCuenta(tipo){
+  document.getElementById('cuenta-tipo').value=tipo;
+  document.getElementById('modal-cuenta-title').textContent=tipo==='cobrar'?'Registrar cobro pendiente':'Registrar cuenta por pagar';
+  document.getElementById('cuenta-cp-label').textContent=tipo==='cobrar'?'Cliente':'Proveedor';
+  const d=new Date();
+  document.getElementById('cuenta-emision').value=d.toISOString().split('T')[0];
+  d.setDate(d.getDate()+7);
+  document.getElementById('cuenta-vence').value=d.toISOString().split('T')[0];
+  document.getElementById('cuenta-cp').value='';
+  document.getElementById('cuenta-concepto').value='';
+  document.getElementById('cuenta-ref').value='';
+  document.getElementById('cuenta-monto').value='';
+  document.getElementById('cuenta-notas').value='';
+  showModal('modal-cuenta');
+}
+
+async function saveCuenta(){
+  await api('POST','/cuentas',{
+    negocio_id:negocioActual,
+    tipo:document.getElementById('cuenta-tipo').value,
+    contraparte:document.getElementById('cuenta-cp').value,
+    concepto:document.getElementById('cuenta-concepto').value,
+    monto:parseFloat(document.getElementById('cuenta-monto').value)||0,
+    fecha_vence:document.getElementById('cuenta-vence').value,
+    notas:(document.getElementById('cuenta-ref').value?'Ref: '+document.getElementById('cuenta-ref').value+' — ':'')+document.getElementById('cuenta-notas').value
+  });
+  hideModal('modal-cuenta');
+  loadCuentas(document.getElementById('cuenta-tipo').value);
+}
+
+async function loadGastos(){
+  const nid=negocioActual;if(!nid) return;
+  const data=await api('GET',`/gastos?negocio_id=${nid}`);
+  const items=data?.items||[];
+  document.getElementById('gastos-total').textContent=fmt(data?.total||0);
+  document.getElementById('tabla-gastos').innerHTML=items.length?items.map(g=>`
+    <tr><td><strong>${g.concepto}</strong></td><td>${fmt(g.monto)}</td><td><span class="badge ${g.variable?'b-pendiente':'b-pagado'}">${g.variable?'Varía':'Fijo'}</span></td><td style="font-size:12px;color:var(--muted)">${g.notas||'—'}</td>
+    <td style="display:flex;gap:6px"><button class="btn btn-sm" onclick="editGasto(${g.id},'${g.concepto.replace(/'/g,"\\'")}',${g.monto},${g.variable},'${(g.notas||'').replace(/'/g,"\\'")}')">Editar</button><button class="btn btn-sm btn-danger" onclick="deleteGasto(${g.id})">✕</button></td></tr>`).join(''):'<tr><td colspan="5" class="empty">Sin gastos</td></tr>';
+}
+
+function editGasto(id,concepto,monto,variable,notas){
+  document.getElementById('gasto-id').value=id;
+  document.getElementById('gasto-concepto').value=concepto;
+  document.getElementById('gasto-monto').value=monto;
+  document.getElementById('gasto-variable').value=variable;
+  document.getElementById('gasto-notas').value=notas;
+  showModal('modal-gasto');
+}
+
+async function saveGasto(){
+  const id=document.getElementById('gasto-id').value;
+  const body={negocio_id:negocioActual,concepto:document.getElementById('gasto-concepto').value,monto:parseFloat(document.getElementById('gasto-monto').value)||0,variable:parseInt(document.getElementById('gasto-variable').value),notas:document.getElementById('gasto-notas').value};
+  if(id) await api('PUT',`/gastos/${id}`,body);
+  else await api('POST','/gastos',body);
+  hideModal('modal-gasto');document.getElementById('gasto-id').value='';loadGastos();
+}
+
+async function deleteGasto(id){if(!confirm('¿Eliminar?')) return;await api('DELETE',`/gastos/${id}`);loadGastos();}
+
+async function loadReporte(){
+  const nid=negocioActual;if(!nid) return;
+  const mes=document.getElementById('mes-reporte').value;
+  const r=await api('GET',`/reporte?negocio_id=${nid}&mes=${mes}`);
+  if(!r){document.getElementById('reporte-contenido').innerHTML='<div class="empty">Sin datos</div>';return;}
+  const mc=r.margen_pct>=20?'var(--success)':r.margen_pct>=10?'var(--warn)':'var(--danger)';
+  document.getElementById('reporte-contenido').innerHTML=`
+    <div class="grid grid-3" style="margin-bottom:14px">
+      <div class="metric"><div class="metric-val" style="color:var(--success)">${fmt(r.ingreso)}</div><div class="metric-label">Ingresos del mes</div></div>
+      <div class="metric"><div class="metric-val" style="color:var(--danger)">${fmt(r.gasto)}</div><div class="metric-label">Gastos fijos</div></div>
+      <div class="metric"><div class="metric-val" style="color:${r.utilidad>=0?'var(--success)':'var(--danger)'}">${fmt(r.utilidad)}</div><div class="metric-label">Utilidad neta</div></div>
+      <div class="metric"><div class="metric-val" style="color:${mc}">${r.margen_pct}%</div><div class="metric-label">Margen neto</div></div>
+      <div class="metric"><div class="metric-val">${r.num_pedidos}</div><div class="metric-label">Pedidos del mes</div></div>
+      <div class="metric"><div class="metric-val" style="color:var(--amber)">${fmt(r.cxc_total)}</div><div class="metric-label">Por cobrar</div></div>
+    </div>
+    <div class="card" id="reporte-imprimible">
+      <div class="card-title">Top productos del mes</div>
+      ${r.top_productos.length?`<table><thead><tr><th>Producto</th><th>Cantidad</th><th>Total vendido</th></tr></thead><tbody>${r.top_productos.map(p=>`<tr><td><strong>${p.producto_nombre}</strong></td><td>${parseFloat(p.total_cantidad).toFixed(1)}</td><td><strong>${fmt(p.total_vendido)}</strong></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Sin ventas este mes</div>'}
+    </div>
+    <div class="card" style="background:var(--lteal)">
+      <div class="card-title">Resumen ejecutivo</div>
+      <div style="font-size:13px;color:var(--teal);line-height:1.9">
+        ${r.utilidad>0?`✓ Utilidad neta de <strong>${fmt(r.utilidad)}</strong> este mes.`:`⚠ Pérdida de <strong>${fmt(Math.abs(r.utilidad))}</strong> este mes.`}<br>
+        ${r.cxc_total>0?`• Pendiente de cobro: <strong>${fmt(r.cxc_total)}</strong> — priorizar cobranza.`:''}<br>
+        ${r.credito_pendiente>0?`• Ventas a crédito del mes: <strong>${fmt(r.credito_pendiente)}</strong>`:''}<br>
+        ${r.margen_pct<15?'• Margen bajo — revisar precios o reducir merma.':'• Margen saludable este mes.'}
+      </div>
+    </div>`;
+}
+
+function imprimirPedidosDia(){
+  const fecha=document.getElementById('fecha-pedidos').value;
+  const tabla=document.getElementById('tabla-pedidos').closest('table').outerHTML;
+  const metrics=document.getElementById('pedidos-metrics').innerHTML;
+  const w=window.open('','_blank');
+  w.document.write(`<html><head><title>Pedidos ${fecha}</title><style>
+    body{font-family:Arial;padding:24px;max-width:900px;margin:auto}
+    table{width:100%;border-collapse:collapse;font-size:12px}
+    th{text-align:left;padding:6px;border-bottom:2px solid #0C447C;font-size:11px;color:#666}
+    td{padding:7px 6px;border-bottom:1px solid #eee}
+    h1{color:#0C447C;margin-bottom:4px}
+    .metric{background:#f5f5f5;border-radius:6px;padding:10px 14px;display:inline-block;margin:4px;font-size:13px}
+    select{border:none;font-size:12px;font-weight:600}
+    @media print{button{display:none}}
+  </style></head>
+  <body>
+    <h1>Frutería Ramiro — Pedidos del día</h1>
+    <p style="color:#888;font-size:12px;margin-bottom:12px">${new Date(fecha+'T12:00:00').toLocaleDateString('es-MX',{weekday:'long',year:'numeric',month:'long',day:'numeric'})}</p>
+    <div style="margin-bottom:14px">${metrics}</div>
+    ${tabla}
+    <div style="text-align:center;margin-top:16px">
+      <button onclick="window.print()" style="padding:8px 20px;background:#0C447C;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px">Imprimir</button>
+    </div>
+  <div style='text-align:center;margin-top:20px'><button onclick='window.print()' style='padding:10px 28px;background:#0C447C;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:14px;font-weight:600'>Imprimir / Guardar PDF</button></div></body></html>`);
+}
+
+function exportarExcel(modulo){
+  const mapas={
+    pedidos:{tabla:'tabla-pedidos',titulo:'Pedidos'},
+    clientes:{tabla:'tabla-clientes',titulo:'Clientes'},
+    productos:{tabla:'tabla-productos',titulo:'Productos y precios'},
+    gastos:{tabla:'tabla-gastos',titulo:'Gastos fijos'},
+    cxc:{tabla:'tabla-cxc',titulo:'Cuentas por cobrar'},
+    cxp:{tabla:'tabla-cxp',titulo:'Cuentas por pagar'},
+  };
+  const m=mapas[modulo];if(!m) return;
+  const tabla=document.getElementById(m.tabla)?.closest('table');
+  if(!tabla){alert('No hay datos para exportar');return;}
+  if(typeof XLSX==='undefined'){alert('Cargando librería Excel, intenta en 2 segundos');return;}
+  const wb=XLSX.utils.book_new();
+  const ws=XLSX.utils.table_to_sheet(tabla);
+  XLSX.utils.book_append_sheet(wb,ws,m.titulo.substring(0,31));
+  const fecha=new Date().toISOString().split('T')[0];
+  XLSX.writeFile(wb,`FruteriaRamiro_${m.titulo}_${fecha}.xlsx`);
+}
+
+function exportarReporte(){
+  const mes=document.getElementById('mes-reporte').value;
+  const w=window.open('','_blank');
+  const contenido=document.getElementById('reporte-contenido').innerHTML;
+  w.document.write(`<html><head><title>Reporte ${mes}</title><style>body{font-family:Arial;padding:24px;max-width:700px;margin:auto}table{width:100%;border-collapse:collapse}th,td{padding:8px;border-bottom:1px solid #ddd;text-align:left}.card{border:1px solid #ddd;border-radius:8px;padding:16px;margin-bottom:14px}.metric{background:#f5f5f5;border-radius:6px;padding:12px;display:inline-block;margin:4px}</style></head><body><h1 style="color:#0C447C">Reporte mensual — ${mes}</h1><h3>Frutería Ramiro</h3>${contenido}<script>window.print()<\/script></body></html>`);
+}
+
+function editNegocio(id,nombre,tipo,telefono,direccion){
+  document.getElementById('n-id').value=id;
+  document.getElementById('n-nombre').value=nombre;
+  document.getElementById('n-tipo').value=tipo;
+  document.getElementById('n-tel').value=telefono;
+  document.getElementById('n-dir').value=direccion;
+  showModal('modal-negocio');
+}
+
+async function saveNegocio(){
+  const id=document.getElementById('n-id').value;
+  const body={nombre:document.getElementById('n-nombre').value,tipo:document.getElementById('n-tipo').value,telefono:document.getElementById('n-tel').value,direccion:document.getElementById('n-dir').value};
+  if(id) await api('PUT',`/negocios/${id}`,body);
+  else await api('POST','/negocios',body);
+  document.getElementById('n-id').value='';
+  hideModal('modal-negocio');loadNegocios();
+}
+
+async function historialCliente(id){
+  const cl=clientesCache.find(x=>x.id===id);
+  if(!cl) return;
+  const nombre=cl.nombre;
+  const hace90=new Date();hace90.setDate(hace90.getDate()-90);
+  const f90=hace90.toISOString().split('T')[0];
+  const data=await api('GET',`/pedidos?negocio_id=${negocioActual}&fecha=${f90}&fecha_fin=${hoy()}`);
+  const pedidos=(data||[]).filter(p=>(p.cliente_nombre||'').toLowerCase()===nombre.toLowerCase());
+  const total=pedidos.reduce((s,p)=>s+parseFloat(p.total||0),0);
+  const netProfit=total*0.25;
+  const cxc=await api('GET',`/cuentas?negocio_id=${negocioActual}&tipo=cobrar`);
+  const deuda=(cxc||[]).filter(c=>c.contraparte===nombre&&c.estado!=='pagado').reduce((s,c)=>s+parseFloat(c.monto||0),0);
+  const fecha=new Date().toLocaleDateString('es-MX',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  const w=window.open('','_blank','width=720,height=800');
+  w.document.write(`<html><head><title>Historial ${nombre}</title><style>
+    body{font-family:Arial;padding:24px;max-width:680px;margin:auto}
+    table{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}
+    th{text-align:left;padding:7px 8px;border-bottom:2px solid #0C447C;font-size:11px;color:#666;text-transform:uppercase}
+    td{padding:7px 8px;border-bottom:1px solid #eee}
+    .met{background:#f5f5f5;border-radius:8px;padding:12px 16px;display:inline-block;margin:4px;min-width:130px;vertical-align:top}
+    .mv{font-size:20px;font-weight:700}
+    .ml{font-size:11px;color:#888;margin-top:2px}
+    @media print{button{display:none}}
+  </style></head><body>
+    <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:20px">
+      <div>
+        <h2 style="color:#0C447C;margin:0">Historial de cliente</h2>
+        <h3 style="margin:4px 0;font-size:20px">${nombre}</h3>
+        <p style="color:#888;font-size:12px;margin:0">Últimos 90 días · ${fecha}</p>
+      </div>
+      <button onclick="window.print()" style="padding:8px 20px;background:#0C447C;color:#fff;border:none;border-radius:6px;cursor:pointer">Imprimir</button>
+    </div>
+    <div style="margin-bottom:20px">
+      <div class="met"><div class="mv" style="color:#0C447C">${pedidos.length}</div><div class="ml">Pedidos</div></div>
+      <div class="met"><div class="mv" style="color:#1D9E75">$${total.toLocaleString('es-MX',{minimumFractionDigits:2})}</div><div class="ml">Total comprado</div></div>
+      <div class="met"><div class="mv" style="color:#0F6E56">$${netProfit.toLocaleString('es-MX',{minimumFractionDigits:2})}</div><div class="ml">Net Profit est. (25%)</div></div>
+      <div class="met"><div class="mv" style="color:${deuda>0?'#A32D2D':'#1D9E75'}">$${deuda.toLocaleString('es-MX',{minimumFractionDigits:2})}</div><div class="ml">Saldo pendiente</div></div>
+    </div>
+    <table>
+      <thead><tr><th>Fecha</th><th>Nota</th><th>Productos</th><th style="text-align:right">Total</th><th style="text-align:right">Net Profit</th><th>Estado</th></tr></thead>
+      <tbody>
+        ${pedidos.map(p=>{
+          const np=parseFloat(p.total||0)*0.25;
+          return `<tr>
+            <td>${new Date(p.fecha).toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric'})}</td>
+            <td style="font-size:11px;color:#888">#${String(p.id).padStart(4,'0')}</td>
+            <td style="font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.items_resumen||'—'}</td>
+            <td style="text-align:right;font-weight:700">$${parseFloat(p.total||0).toLocaleString('es-MX',{minimumFractionDigits:2})}</td>
+            <td style="text-align:right;color:#0F6E56;font-weight:600">$${np.toLocaleString('es-MX',{minimumFractionDigits:2})}</td>
+            <td><span style="font-size:11px;padding:2px 8px;border-radius:20px;background:${p.estado==='entregado'?'#EAF3DE':'#F1EFE8'};color:${p.estado==='entregado'?'#0F6E56':'#888'}">${p.estado}</span></td>
+          </tr>`;
+        }).join('')}
+        ${!pedidos.length?'<tr><td colspan="6" style="text-align:center;padding:20px;color:#888">Sin pedidos en los últimos 90 días</td></tr>':''}
+      </tbody>
+    </table>
+    <div style="display:flex;justify-content:space-between;margin-top:12px;padding-top:10px;border-top:2px solid #0C447C">
+      <strong style="font-size:15px;color:#0F6E56">Net Profit estimado: $${netProfit.toLocaleString('es-MX',{minimumFractionDigits:2})}</strong>
+      <strong style="font-size:15px">Total: $${total.toLocaleString('es-MX',{minimumFractionDigits:2})}</strong>
+    </div>
+  </body></html>`);
+  w.document.close();
+}
+
+async function eliminarCliente(id){
+  if(!confirm('¿Eliminar este cliente? Esta acción no se puede deshacer.')) return;
+  await api('DELETE',`/clientes/${id}`);
+  loadClientes();
+}
+
+async function estadoCuenta(){
+  const data=await api('GET',`/cuentas?negocio_id=${negocioActual}&tipo=cobrar`);
+  const pendientes=(data||[]).filter(c=>c.estado!=='pagado');
+  if(!pendientes.length){alert('No hay cuentas pendientes');return;}
+  const nombres=[...new Set(pendientes.map(c=>c.contraparte))].sort();
+  let clienteSel;
+  if(nombres.length===1){clienteSel=nombres[0];}
+  else{const sel=prompt('¿Para qué cliente?\n'+nombres.map((n,i)=>(i+1)+'. '+n).join('\n')+'\n\nEscribe el número:');clienteSel=nombres[parseInt(sel)-1]||nombres[0];}
+  const items=pendientes.filter(c=>c.contraparte===clienteSel);
+  const totalPend=items.reduce((s,i)=>s+parseFloat(i.monto||0),0);
+  const fecha=new Date().toLocaleDateString('es-MX',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  const w=window.open('','_blank','width=700,height=800');
+  w.document.write(`<html><head><title>Estado de cuenta</title><style>
+    body{font-family:Arial;padding:32px;max-width:650px;margin:auto;color:#222}
+    table{width:100%;border-collapse:collapse;font-size:13px;margin-top:16px}
+    th{text-align:left;padding:8px;border-bottom:2px solid #0C447C;font-size:11px;color:#666;text-transform:uppercase}
+    td{padding:8px;border-bottom:1px solid #eee}
+    .vencido{color:#A32D2D;font-weight:600}.pendiente{color:#854F0B}
+    @media print{button{display:none}}
+  </style></head><body>
+    <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:24px">
+      <div>
+        <h2 style="color:#0C447C;margin:0;font-size:22px">Frutería Ramiro</h2>
+        <p style="color:#888;font-size:12px;margin:4px 0">Avenida 40 con Calle 18, Col. Gonzalo Guerrero</p>
+        <p style="color:#888;font-size:12px;margin:0">77710 Playa del Carmen · Tel: 984-137-8095</p>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:18px;font-weight:700">Estado de cuenta</div>
+        <div style="font-size:12px;color:#888">${fecha}</div>
+      </div>
+    </div>
+    <div style="background:#E6F1FB;border-radius:8px;padding:16px;margin-bottom:20px">
+      <div style="font-size:13px;color:#666">Cliente</div>
+      <div style="font-size:20px;font-weight:700;color:#0C447C">${clienteSel}</div>
+    </div>
+    <table>
+      <thead><tr><th>Concepto</th><th>Vencimiento</th><th style="text-align:right">Monto</th><th>Estado</th></tr></thead>
+      <tbody>${items.map(i=>`<tr>
+        <td>${i.concepto}</td>
+        <td>${i.fecha_vence?new Date(i.fecha_vence).toLocaleDateString('es-MX'):'—'}</td>
+        <td style="text-align:right"><strong>$${parseFloat(i.monto||0).toLocaleString('es-MX',{minimumFractionDigits:2})}</strong></td>
+        <td class="${i.estado}">${i.estado}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+    <div style="display:flex;justify-content:flex-end;margin-top:20px;padding-top:16px;border-top:2px solid #0C447C">
+      <strong style="font-size:18px;color:#0C447C">Total: $${totalPend.toLocaleString('es-MX',{minimumFractionDigits:2})}</strong>
+    </div>
+    <p style="font-size:12px;color:#888;margin-top:24px;text-align:center">Para aclaraciones comuníquese al 984-137-8095</p>
+    <div style="text-align:center;margin-top:16px">
+      <button onclick="window.print()" style="padding:10px 28px;background:#0C447C;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:14px">Imprimir / Guardar PDF</button>
+    </div>
+  </body></html>`);
+  w.document.close();
+}
+
+let cxcData = [];
+
+function filtrarCxc(){
+  const buscar=(document.getElementById('cxc-buscar')?.value||'').toLowerCase();
+  const estado=document.getElementById('cxc-estado')?.value||'';
+  const fechaIni=document.getElementById('cxc-fecha-ini')?.value||'';
+  const fechaFin=document.getElementById('cxc-fecha-fin')?.value||'';
+  
+  let rows=cxcData;
+  if(buscar) rows=rows.filter(c=>(c.contraparte||'').toLowerCase().includes(buscar));
+  if(estado) rows=rows.filter(c=>c.estado===estado);
+  if(fechaIni) rows=rows.filter(c=>c.fecha_vence&&c.fecha_vence>=fechaIni);
+  if(fechaFin) rows=rows.filter(c=>c.fecha_vence&&c.fecha_vence<=fechaFin+'T23:59:59');
+  
+  renderCxcAgrupado(rows);
+}
+
+function limpiarFiltrosCxc(){
+  document.getElementById('cxc-buscar').value='';
+  document.getElementById('cxc-estado').value='';
+  document.getElementById('cxc-fecha-ini').value='';
+  document.getElementById('cxc-fecha-fin').value='';
+  filtrarCxc();
+}
+
+function renderCxcAgrupado(rows){
+  const el=document.getElementById('cxc-agrupado');
+  if(!el) return;
+  if(!rows.length){el.innerHTML='<div class="card"><div class="empty">Sin cuentas registradas</div></div>';return;}
+  
+  const grupos={};
+  rows.forEach(c=>{
+    if(!grupos[c.contraparte]) grupos[c.contraparte]={items:[],total:0,vencido:0};
+    grupos[c.contraparte].items.push(c);
+    grupos[c.contraparte].total+=parseFloat(c.monto||0);
+    if(c.estado==='vencido') grupos[c.contraparte].vencido+=parseFloat(c.monto||0);
+  });
+
+  el.innerHTML=Object.entries(grupos).map(([nombre,g])=>{
+    const uid='cxc_'+nombre.replace(/[^a-z0-9]/gi,'_');
+    return `<div class="card" style="margin-bottom:10px;padding:0;overflow:hidden">
+      <div onclick="const d=document.getElementById('${uid}');d.style.display=d.style.display==='none'?'block':'none'"
+        style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;cursor:pointer;background:var(--lgray)">
+        <div>
+          <strong style="font-size:14px">${nombre}</strong>
+          <span style="font-size:12px;color:var(--muted);margin-left:10px">${g.items.length} notas</span>
+          ${g.vencido>0?`<span style="font-size:12px;color:var(--danger);margin-left:8px">⚠ ${fmt(g.vencido)} vencido</span>`:''}
+        </div>
+        <div style="display:flex;gap:10px;align-items:center">
+          <strong style="color:var(--amber)">${fmt(g.total)}</strong>
+          <button class="btn btn-sm btn-warn" onclick="event.stopPropagation();abonarCliente('${nombre}')" style="font-size:11px">Abonar</button>
+          <button class="btn btn-sm btn-warn" onclick="event.stopPropagation();estadoCuentaCliente('${nombre}')" style="font-size:11px">Estado</button>
+        </div>
+      </div>
+      <div id="${uid}" style="display:none">
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead><tr style="background:#f9f9f7">
+            <th style="padding:8px 18px;border-bottom:1px solid var(--border);text-align:left;font-size:11px;color:var(--muted)">Concepto</th>
+            <th style="padding:8px;border-bottom:1px solid var(--border);font-size:11px;color:var(--muted)">Monto</th>
+            <th style="padding:8px;border-bottom:1px solid var(--border);font-size:11px;color:var(--muted)">Vence</th>
+            <th style="padding:8px;border-bottom:1px solid var(--border);font-size:11px;color:var(--muted)">Días</th>
+            <th style="padding:8px;border-bottom:1px solid var(--border);font-size:11px;color:var(--muted)">Estado</th>
+            <th style="padding:8px;border-bottom:1px solid var(--border)"></th>
+          </tr></thead>
+          <tbody>
+            ${g.items.map(c=>{
+              const dias=c.dias_restantes;
+              const dt=typeof dias==='number'?(dias<0?`<span class="tag-vencido">${Math.abs(dias)}d</span>`:(dias===0?'<span class="tag-pronto">Hoy</span>':`<span class="${dias<=7?'tag-pronto':'tag-ok'}">${dias}d</span>`)):'—';
+              return `<tr>
+                <td style="padding:8px 18px;border-bottom:1px solid var(--border)">${c.concepto}</td>
+                <td style="padding:8px;border-bottom:1px solid var(--border)"><strong>${fmt(c.monto)}</strong></td>
+                <td style="padding:8px;border-bottom:1px solid var(--border);font-size:12px">${c.fecha_vence?new Date(c.fecha_vence).toLocaleDateString('es-MX'):'—'}</td>
+                <td style="padding:8px;border-bottom:1px solid var(--border)">${dt}</td>
+                <td style="padding:8px;border-bottom:1px solid var(--border)"><span class="badge b-${c.estado}">${c.estado}</span></td>
+                <td style="padding:8px;border-bottom:1px solid var(--border);display:flex;gap:4px">
+                  <button class="btn btn-sm btn-success" onclick="pagarCuenta(${c.id},'cobrar')">Pagado</button>
+                  <button class="btn btn-sm btn-danger" onclick="eliminarCuenta(${c.id},'cobrar')">✕</button>
+                </td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function estadoCuentaCliente(clienteNombre){
+  const data=await api('GET',`/cuentas?negocio_id=${negocioActual}&tipo=cobrar`);
+  const pendientes=(data||[]).filter(c=>c.estado!=='pagado'&&c.contraparte===clienteNombre);
+  if(!pendientes.length){alert('No hay cuentas pendientes para '+clienteNombre);return;}
+  const totalPend=pendientes.reduce((s,i)=>s+parseFloat(i.monto||0),0);
+  const fecha=new Date().toLocaleDateString('es-MX',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  const cfg=getEmpresaCfg();
+  const w=window.open();
+  w.document.write(`<html><head><title>Estado de cuenta - ${clienteNombre}</title><style>
+    body{font-family:Arial;padding:32px;max-width:650px;margin:auto;color:#222}
+    table{width:100%;border-collapse:collapse;font-size:13px;margin-top:16px}
+    th{text-align:left;padding:8px;border-bottom:2px solid #0C447C;font-size:11px;color:#666;text-transform:uppercase}
+    td{padding:8px;border-bottom:1px solid #eee}
+    .vencido{color:#A32D2D;font-weight:600}.pendiente{color:#854F0B}
+    @media print{button{display:none}}
+  </style></head><body>
+    <div style="display:flex;justify-content:space-between;margin-bottom:24px">
+      <div>
+        <h2 style="color:#0C447C;margin:0">${cfg.nombre||'Frutería Ramiro'}</h2>
+        ${cfg.direccion?`<p style="color:#888;font-size:12px;margin:4px 0">${cfg.direccion}</p>`:''}
+        ${cfg.telefono?`<p style="color:#888;font-size:12px;margin:0">Tel: ${cfg.telefono}</p>`:''}
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:18px;font-weight:700">Estado de cuenta</div>
+        <div style="font-size:12px;color:#888">${fecha}</div>
+      </div>
+    </div>
+    <div style="background:#E6F1FB;border-radius:8px;padding:16px;margin-bottom:20px">
+      <div style="font-size:13px;color:#666">Cliente</div>
+      <div style="font-size:20px;font-weight:700;color:#0C447C">${clienteNombre}</div>
+    </div>
+    <table>
+      <thead><tr><th>Concepto</th><th>Vencimiento</th><th style="text-align:right">Monto</th><th>Estado</th></tr></thead>
+      <tbody>${pendientes.map(i=>`<tr>
+        <td>${i.concepto}</td>
+        <td>${i.fecha_vence?new Date(i.fecha_vence).toLocaleDateString('es-MX'):'—'}</td>
+        <td style="text-align:right"><strong>${fmt(i.monto)}</strong></td>
+        <td class="${i.estado}">${i.estado}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+    <div style="display:flex;justify-content:flex-end;margin-top:20px;padding-top:16px;border-top:2px solid #0C447C">
+      <strong style="font-size:18px;color:#0C447C">Total: ${fmt(totalPend)}</strong>
+    </div>
+    <div style="text-align:center;margin-top:16px">
+      <button onclick="window.print()" style="padding:10px 28px;background:#0C447C;color:#fff;border:none;border-radius:8px;cursor:pointer">Imprimir / PDF</button>
+    </div>
+  </body></html>`);
+  w.document.close();
+}
+
+function limpiarFiltrosPedidos(){
+  document.getElementById('fecha-pedidos').value=hoy();
+  const fin=document.getElementById('fecha-pedidos-fin');
+  if(fin) fin.value='';
+  const buscar=document.getElementById('buscar-cliente-pedidos');
+  if(buscar) buscar.value='';
+  const estado=document.getElementById('filtro-estado-pedidos');
+  if(estado) estado.value='';
+  loadPedidos();
+}
+
+async function pagarParcial(id, tipo, montoTotal){
+  // Redirect to abonarCliente
+  const data = await api('GET', `/cuentas?negocio_id=${negocioActual}&tipo=cobrar`);
+  const pendientes = (data||[]).filter(c=>c.estado!=='pagado');
+  if(!pendientes.length) return;
+  const nombres = [...new Set(pendientes.map(c=>c.contraparte))].sort();
+  // Find client of this account
+  const cuenta = pendientes.find(c=>c.id===id);
+  if(cuenta) abonarCliente(cuenta.contraparte, pendientes);
+}
+
+async function abonarCliente(clienteNombre, cuentasPendientes){
+  if(!cuentasPendientes){
+    const data = await api('GET', `/cuentas?negocio_id=${negocioActual}&tipo=cobrar`);
+    cuentasPendientes = (data||[]).filter(c=>c.estado!=='pagado');
+  }
+  const items = cuentasPendientes
+    .filter(c=>c.contraparte===clienteNombre)
+    .sort((a,b)=>new Date(a.fecha_vence)-new Date(b.fecha_vence));
+  if(!items.length){alert('No hay cuentas pendientes para este cliente');return;}
+  const totalDeuda = items.reduce((s,i)=>s+parseFloat(i.monto||0),0);
+  const abono = prompt(`Cliente: ${clienteNombre}\nDeuda total: ${fmt(totalDeuda)}\n\n¿Cuánto abona?`);
+  if(!abono||isNaN(parseFloat(abono))) return;
+  let restante = parseFloat(abono);
+  if(restante<=0){alert('El monto debe ser mayor a 0');return;}
+
+  const pagadas=[];
+  const parciales=[];
+  for(const cuenta of items){
+    if(restante<=0) break;
+    const monto=parseFloat(cuenta.monto||0);
+    if(restante>=monto){
+      pagadas.push({...cuenta,pagado:monto});
+      restante-=monto;
+    } else {
+      parciales.push({...cuenta,pagado:restante,pendiente:monto-restante});
+      restante=0;
+    }
+  }
+
+  // Show summary
+  let resumen=`RESUMEN DEL ABONO\n${'─'.repeat(30)}\n`;
+  resumen+=`Cliente: ${clienteNombre}\n`;
+  resumen+=`Abono: ${fmt(parseFloat(abono))}\n\n`;
+  if(pagadas.length){
+    resumen+=`✓ NOTAS PAGADAS:\n`;
+    pagadas.forEach(p=>resumen+=`  ${p.concepto}: ${fmt(p.pagado)}\n`);
+  }
+  if(parciales.length){
+    resumen+=`\n~ PAGO PARCIAL:\n`;
+    parciales.forEach(p=>resumen+=`  ${p.concepto}\n  Pagado: ${fmt(p.pagado)} / Pendiente: ${fmt(p.pendiente)}\n`);
+  }
+  const pendientesRestantes=items.filter(i=>!pagadas.find(p=>p.id===i.id)&&!parciales.find(p=>p.id===i.id));
+  if(pendientesRestantes.length){
+    const totalRest=pendientesRestantes.reduce((s,i)=>s+parseFloat(i.monto||0),0);
+    resumen+=`\n✗ NOTAS PENDIENTES: ${fmt(totalRest)}`;
+  }
+
+  if(!confirm(resumen+'\n\n¿Confirmar abono?')) return;
+
+  // Apply payments
+  for(const p of pagadas){
+    await api('PUT',`/cuentas/${p.id}/pagar`,{parcial:false});
+  }
+  for(const p of parciales){
+    await api('PUT',`/cuentas/${p.id}/parcial`,{monto_abono:p.pagado,monto_restante:p.pendiente});
+  }
+  loadCuentas('cobrar');
+}
+
+function filtrarProductos(){
+  const buscar=(document.getElementById('buscar-producto')?.value||'').toLowerCase();
+  const tbody=document.getElementById('tabla-productos');
+  if(!tbody) return;
+  const filtrados=buscar?productosCache.filter(p=>p.nombre.toLowerCase().includes(buscar)):productosCache;
+  if(!filtrados.length){tbody.innerHTML='<tr><td colspan="9" class="empty">Sin resultados</td></tr>';return;}
+  tbody.innerHTML=filtrados.map(p=>{
+    const mc=p.margen_pct>=20?'var(--success)':p.margen_pct>=10?'var(--warn)':'var(--danger)';
+    const ganancia=parseFloat(p.precio_venta)-parseFloat(p.costo_real);
+    return`<tr>
+      <td><strong>${p.nombre}</strong></td>
+      <td>${p.unidad}</td>
+      <td>${fmt(p.costo_compra)}</td>
+      <td>${p.merma_pct}%</td>
+      <td style="color:var(--muted)">${fmt(p.costo_real)}</td>
+      <td><strong>${fmt(p.precio_venta)}</strong></td>
+      <td style="font-weight:700;color:${ganancia>0?'var(--success)':'var(--danger)'}">${fmt(ganancia)}</td>
+      <td style="font-weight:700;color:${mc}">${p.margen_pct}%</td>
+      <td><button class="btn btn-sm" onclick="editProducto(${p.id})">Editar</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function showModal(id){document.getElementById(id).classList.add('show');}
+function hideModal(id){document.getElementById(id).classList.remove('show');}
+document.querySelectorAll('.modal-overlay').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('show');}));
+
+function goPage(name){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  document.querySelector(`[onclick="goPage('${name}')"]`)?.classList.add('active');
+  const loaders={pedidos:loadPedidos,clientes:loadClientes,productos:loadProductos,cxc:()=>loadCuentas('cobrar'),cxp:()=>loadCuentas('pagar'),gastos:loadGastos,reporte:loadReporte,dashboard:loadDashboard,negocios:loadNegocios,configuracion:()=>{cargarConfigEmpresa();cargarConceptosCxp();cargarUsuarios();cargarRepartidores();}};
+  if(loaders[name]) loaders[name]();
+}
+
+['prod-costo','prod-merma','prod-precio'].forEach(id=>document.getElementById(id)?.addEventListener('input',updateProdPreview));
+
+// CONFIGURACION
+function cargarConfigEmpresa(){
+  const cfg=JSON.parse(localStorage.getItem('empresa_cfg')||'{}');
+  document.getElementById('cfg-nombre').value=cfg.nombre||'Frutería Ramiro';
+  document.getElementById('cfg-rfc').value=cfg.rfc||'';
+  document.getElementById('cfg-direccion').value=cfg.direccion||'';
+  document.getElementById('cfg-telefono').value=cfg.telefono||'';
+  document.getElementById('cfg-email').value=cfg.email||'';
+  document.getElementById('cfg-nota').value=cfg.nota||'¡Gracias por su preferencia!';
+}
+
+function guardarConfigEmpresa(){
+  const cfg={
+    nombre:document.getElementById('cfg-nombre').value,
+    rfc:document.getElementById('cfg-rfc').value.toUpperCase(),
+    direccion:document.getElementById('cfg-direccion').value,
+    telefono:document.getElementById('cfg-telefono').value,
+    email:document.getElementById('cfg-email').value,
+    nota:document.getElementById('cfg-nota').value
+  };
+  localStorage.setItem('empresa_cfg',JSON.stringify(cfg));
+  const ok=document.getElementById('cfg-ok');
+  ok.style.display='block';
+  setTimeout(()=>ok.style.display='none',2500);
+}
+
+function getEmpresaCfg(){
+  return JSON.parse(localStorage.getItem('empresa_cfg')||'{"nombre":"Frutería Ramiro","nota":"¡Gracias por su preferencia!"}');
+}
+
+function cargarConceptosCxp(){
+  const conceptos=JSON.parse(localStorage.getItem('conceptos_cxp')||
+    '["Renta local","Electricidad CFE","Gas LP","Agua","Internet y teléfono","Nómina empleados","Compra de mercancía","Crédito proveedor","Mantenimiento equipo","Gasolina reparto","Bolsas y empaques"]');
+  const lista=document.getElementById('lista-conceptos-cxp');
+  if(lista) lista.innerHTML=conceptos.map((c,i)=>`
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:0.5px solid var(--border)">
+      <span style="font-size:13px">${c}</span>
+      <button class="btn btn-sm btn-danger" onclick="eliminarConceptoCxp(${i})">✕</button>
+    </div>`).join('');
+  // Update datalist in modal
+  const dl=document.getElementById('conceptos-list');
+  if(dl) dl.innerHTML=conceptos.map(c=>`<option value="${c}">`).join('');
+}
+
+async function cargarRepartidores(){
+  if(!negocioActual) return;
+  const data = await api('GET', `/repartidores?negocio_id=${negocioActual}`);
+  repartidoresCache = data||[];
+  const lista = document.getElementById('lista-repartidores');
+  if(!lista) return;
+  lista.innerHTML = repartidoresCache.map(r=>`
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:0.5px solid var(--border)">
+      <span style="font-size:13px">${r.nombre}</span>
+      <button class="btn btn-sm ${r.activo?'btn-danger':'btn-success'}" onclick="toggleRepartidor(${r.id},${r.activo?0:1})">
+        ${r.activo?'Desactivar':'Activar'}
+      </button>
+    </div>`).join('');
+  // Also update selector in pedido modal
+  const sel = document.getElementById('p-repartidor');
+  if(sel){
+    sel.innerHTML = '<option value="">Sin asignar</option>' +
+      repartidoresCache.filter(r=>r.activo==1||r.activo===true).map(r=>`<option value="${r.nombre}">${r.nombre}</option>`).join('');
+  }
+}
+
+async function agregarRepartidor(){
+  const nombre = document.getElementById('nuevo-repartidor-nombre').value.trim();
+  if(!nombre) return;
+  await api('POST', '/repartidores', {negocio_id: negocioActual, nombre});
+  document.getElementById('nuevo-repartidor-nombre').value='';
+  cargarRepartidores();
+}
+
+async function toggleRepartidor(id, activo){
+  await api('PUT', `/repartidores/${id}`, {activo});
+  cargarRepartidores();
+}
+
+function agregarConceptoCxp(){
+  const input=document.getElementById('nuevo-concepto-cxp');
+  const val=input.value.trim();
+  if(!val) return;
+  const conceptos=JSON.parse(localStorage.getItem('conceptos_cxp')||'[]');
+  conceptos.push(val);
+  localStorage.setItem('conceptos_cxp',JSON.stringify(conceptos));
+  input.value='';
+  cargarConceptosCxp();
+}
+
+function eliminarConceptoCxp(i){
+  const conceptos=JSON.parse(localStorage.getItem('conceptos_cxp')||'[]');
+  conceptos.splice(i,1);
+  localStorage.setItem('conceptos_cxp',JSON.stringify(conceptos));
+  cargarConceptosCxp();
+}
+
+async function cargarUsuarios(){
+  if(usuario.rol!=='admin') return;
+  const data=await api('GET','/usuarios');
+  const lista=document.getElementById('lista-usuarios');
+  if(!lista) return;
+  lista.innerHTML=(data||[]).map(u=>`
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:0.5px solid var(--border)">
+      <div>
+        <div style="font-size:13px;font-weight:500">${u.nombre}</div>
+        <div style="font-size:12px;color:var(--muted)">${u.email} · ${u.rol}</div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <span class="badge ${u.activo?'b-pagado':'b-cancelado'}">${u.activo?'Activo':'Inactivo'}</span>
+        <button class="btn btn-sm" onclick="editarUsuario(${u.id})">Editar</button>
+        <button class="btn btn-sm btn-danger" onclick="eliminarUsuario(${u.id})">✕</button>
+      </div>
+    </div>`).join('');
+}
+
+async function editarUsuario(id){
+  const data=await api('GET','/usuarios');
+  const u=(data||[]).find(x=>x.id===id);
+  if(!u) return;
+  document.getElementById('nu-id').value=id;
+  document.getElementById('nu-nombre').value=u.nombre;
+  document.getElementById('nu-email').value=u.email;
+  document.getElementById('nu-rol').value=u.rol;
+  document.getElementById('nu-pass').value='';
+  document.getElementById('nu-pass').placeholder='Dejar vacío para no cambiar';
+  document.getElementById('nu-btn').textContent='Actualizar usuario';
+  document.getElementById('nu-titulo').textContent='Editar usuario';
+  // Scroll to form
+  document.getElementById('nu-titulo').scrollIntoView({behavior:'smooth'});
+}
+
+async function eliminarUsuario(id){
+  if(!confirm('¿Eliminar este usuario?')) return;
+  await api('DELETE',`/usuarios/${id}`);
+  cargarUsuarios();
+}
+
+async function cambiarContrasena(){
+  const actual=document.getElementById('pass-actual').value;
+  const nueva=document.getElementById('pass-nueva').value;
+  const confirmar=document.getElementById('pass-confirmar').value;
+  const msg=document.getElementById('pass-msg');
+  if(!actual||!nueva||!confirmar){
+    msg.style.display='block';msg.style.color='var(--danger)';msg.textContent='Completa todos los campos';return;
+  }
+  if(nueva!==confirmar){
+    msg.style.display='block';msg.style.color='var(--danger)';msg.textContent='Las contraseñas no coinciden';return;
+  }
+  if(nueva.length<6){
+    msg.style.display='block';msg.style.color='var(--danger)';msg.textContent='La contraseña debe tener al menos 6 caracteres';return;
+  }
+  const r=await api('POST','/usuarios/cambiar-pass',{password_actual:actual,password_nueva:nueva});
+  if(r?.ok){
+    msg.style.display='block';msg.style.color='var(--success)';msg.textContent='Contraseña actualizada correctamente';
+    document.getElementById('pass-actual').value='';
+    document.getElementById('pass-nueva').value='';
+    document.getElementById('pass-confirmar').value='';
+    setTimeout(()=>msg.style.display='none',3000);
+  } else {
+    msg.style.display='block';msg.style.color='var(--danger)';msg.textContent=r?.error||'Error al cambiar contraseña';
+  }
+}
+
+async function crearUsuario(){
+  const id=document.getElementById('nu-id')?.value||'';
+  const nombre=document.getElementById('nu-nombre').value;
+  const email=document.getElementById('nu-email').value;
+  const password=document.getElementById('nu-pass').value;
+  const rol=document.getElementById('nu-rol').value;
+  if(!nombre||!email||(!password&&!id)){
+    document.getElementById('nu-error').style.display='block';
+    document.getElementById('nu-error').textContent='Completa todos los campos';
+    return;
+  }
+  let r;
+  if(id){
+    r=await api('PUT',`/usuarios/${id}`,{nombre,email,rol,password:password||undefined});
+  } else {
+    r=await api('POST','/usuarios',{nombre,email,password,rol});
+  }
+  if(r?.ok||r?.id){
+    document.getElementById('nu-ok').style.display='block';
+    document.getElementById('nu-error').style.display='none';
+    document.getElementById('nu-nombre').value='';
+    document.getElementById('nu-email').value='';
+    document.getElementById('nu-pass').value='';
+    document.getElementById('nu-id').value='';
+    document.getElementById('nu-btn').textContent='Crear usuario';
+    document.getElementById('nu-titulo').textContent='Nuevo usuario';
+    document.getElementById('nu-pass').placeholder='Mínimo 8 caracteres';
+    setTimeout(()=>document.getElementById('nu-ok').style.display='none',2500);
+    cargarUsuarios();
+  } else {
+    document.getElementById('nu-error').style.display='block';
+    document.getElementById('nu-error').textContent=r?.error||'Error';
+  }
+}
+
+if(token&&usuario) initApp();
+</script>
+</body>
+</html>
