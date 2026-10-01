@@ -1,0 +1,2037 @@
+const express = require('express');
+const mysql = require('mysql2/promise');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const cors = require('cors');
+require('dotenv').config();
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+app.use(express.static('public'));
+
+const pool = mysql.createPool({
+  host: process.env.DB_HOST || 'localhost',
+  user: process.env.DB_USER || 'saas_user',
+  password: process.env.DB_PASS || '',
+  database: process.env.DB_NAME || 'gestion_negocios',
+  waitForConnections: true,
+  connectionLimit: 10
+});
+
+const JWT_SECRET = process.env.JWT_SECRET || 'cambia_esto_en_produccion_2026';
+
+function auth(roles = []) {
+  return (req, res, next) => {
+    const token = req.headers.authorization?.split(' ')[1];
+    if (!token) return res.status(401).json({ error: 'Sin token' });
+    try {
+      const decoded = jwt.verify(token, JWT_SECRET);
+      if (roles.length && !roles.includes(decoded.rol)) {
+        return res.status(403).json({ error: 'Sin permiso' });
+      }
+      req.user = decoded;
+      next();
+    } catch {
+      res.status(401).json({ error: 'Token inválido' });
+    }
+  };
+}
+
+// ── AUTH ──────────────────────────────────────────────────────────────────
+app.post('/api/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    const [rows] = await pool.query('SELECT * FROM usuarios WHERE email=? AND activo=1', [email]);
+    if (!rows.length) return res.status(401).json({ error: 'Credenciales incorrectas' });
+    const user = rows[0];
+    const ok = await bcrypt.compare(password, user.password_hash);
+    if (!ok) return res.status(401).json({ error: 'Credenciales incorrectas' });
+    const token = jwt.sign(
+      { id: user.id, nombre: user.nombre, rol: user.rol, negocio_id: user.negocio_id },
+      JWT_SECRET, { expiresIn: '7d' }
+    );
+    res.json({ token, usuario: { id: user.id, nombre: user.nombre, rol: user.rol, negocio_id: user.negocio_id } });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── NEGOCIOS ──────────────────────────────────────────────────────────────
+app.get('/api/negocios', auth(['admin']), async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM negocios WHERE activo=1 ORDER BY nombre');
+  res.json(rows);
+});
+
+app.post('/api/negocios', auth(['admin']), async (req, res) => {
+  const { nombre, tipo, telefono, direccion } = req.body;
+  const [r] = await pool.query('INSERT INTO negocios (nombre,tipo,telefono,direccion) VALUES (?,?,?,?)',
+    [nombre, tipo, telefono, direccion]);
+  res.json({ id: r.insertId, nombre });
+});
+
+// ── PRODUCTOS ─────────────────────────────────────────────────────────────
+app.get('/api/productos', auth(), async (req, res) => {
+  const nid = req.user.rol === 'admin' ? req.query.negocio_id : req.user.negocio_id;
+  if (!nid) return res.status(400).json({ error: 'negocio_id requerido' });
+  const [rows] = await pool.query(
+    `SELECT *, ROUND(costo_compra/(1-merma_pct/100),2) AS costo_real,
+     ROUND(IF(precio_venta>0,(precio_venta-costo_compra/(1-merma_pct/100))/precio_venta*100,0),1) AS margen_pct
+     FROM productos WHERE negocio_id=? AND activo=1 ORDER BY nombre`, [nid]);
+  res.json(rows);
+});
+
+app.post('/api/productos', auth(), async (req, res) => {
+  const nid = req.user.rol === 'admin' ? req.body.negocio_id : req.user.negocio_id;
+  const { nombre, unidad, costo_compra, precio_venta, merma_pct, stock_minimo } = req.body;
+  const [r] = await pool.query(
+    'INSERT INTO productos (negocio_id,nombre,unidad,costo_compra,precio_venta,merma_pct,stock_minimo) VALUES (?,?,?,?,?,?,?)',
+    [nid, nombre, unidad||'kg', costo_compra||0, precio_venta||0, merma_pct||0, stock_minimo||10]);
+
+  // Calcular stock_alerta basado en stock_minimo
+  const stock_alerta = (100 || 0) < (stock_minimo || 10) ? 1 : 0;
+  await pool.query('UPDATE productos SET stock_alerta=? WHERE id=?', [stock_alerta, r.insertId]);
+
+  res.json({ id: r.insertId });
+});
+
+app.put('/api/productos/:id', auth(), async (req, res) => {
+  const { nombre, unidad, costo_compra, precio_venta, merma_pct, stock_minimo } = req.body;
+
+  // Obtener stock actual para recalcular alerta
+  const [current] = await pool.query('SELECT stock_actual FROM productos WHERE id=?', [req.params.id]);
+
+  await pool.query(
+    'UPDATE productos SET nombre=?,unidad=?,costo_compra=?,precio_venta=?,merma_pct=?,stock_minimo=?,stock_alerta=? WHERE id=?',
+    [nombre, unidad, costo_compra, precio_venta, merma_pct, stock_minimo||10,
+     (current[0]?.stock_actual || 0) < (stock_minimo || 10) ? 1 : 0, req.params.id]);
+  res.json({ ok: true });
+});
+
+app.delete('/api/productos/:id', auth(), async (req, res) => {
+  await pool.query('UPDATE productos SET activo=0 WHERE id=?', [req.params.id]);
+  res.json({ ok: true });
+});
+
+// ── ALERTAS DE STOCK ───────────────────────────────────────────────────────
+app.get('/api/productos/alertas', auth(), async (req, res) => {
+  const nid = req.user.rol === 'admin' ? req.query.negocio_id : req.user.negocio_id;
+  if (!nid) return res.status(400).json({ error: 'negocio_id requerido' });
+
+  try {
+    // Actualizar campo stock_alerta basado en stock actual vs stock_minimo
+    await pool.query(
+      `UPDATE productos SET stock_alerta = IF(stock_actual < stock_minimo, 1, 0)
+       WHERE negocio_id=? AND activo=1`,
+      [nid]
+    );
+
+    // Obtener productos con alertas activas
+    const [rows] = await pool.query(
+      `SELECT id, nombre, unidad, stock_actual, stock_minimo,
+              (stock_minimo - stock_actual) AS deficit,
+              ROUND((stock_actual / stock_minimo) * 100, 1) AS pct_minimo,
+              CASE
+                WHEN stock_actual = 0 THEN 'critico'
+                WHEN stock_actual < (stock_minimo * 0.5) THEN 'critico'
+                WHEN stock_actual < stock_minimo THEN 'bajo'
+                ELSE 'ok'
+              END AS nivel_alerta
+       FROM productos
+       WHERE negocio_id=? AND activo=1 AND stock_actual < stock_minimo
+       ORDER BY (stock_minimo - stock_actual) DESC`,
+      [nid]
+    );
+
+    res.json(rows);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.put('/api/productos/:id/stock-minimo', auth(), async (req, res) => {
+  const { stock_minimo } = req.body;
+  if (!stock_minimo || stock_minimo < 0) {
+    return res.status(400).json({ error: 'stock_minimo debe ser mayor o igual a 0' });
+  }
+
+  try {
+    // Actualizar stock_minimo y recalcular stock_alerta
+    await pool.query(
+      `UPDATE productos
+       SET stock_minimo=?,
+           stock_alerta = IF(stock_actual < ?, 1, 0)
+       WHERE id=?`,
+      [stock_minimo, stock_minimo, req.params.id]
+    );
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── PEDIDOS ───────────────────────────────────────────────────────────────
+app.get('/api/pedidos', auth(), async (req, res) => {
+  const nid = req.user.rol === 'admin' ? req.query.negocio_id : req.user.negocio_id;
+  const fecha = req.query.fecha || new Date().toISOString().split('T')[0];
+  const fecha_fin = req.query.fecha_fin || fecha;
+  const [rows] = await pool.query(
+    `SELECT p.*, GROUP_CONCAT(CONCAT(pi.cantidad,' ',pi.unidad,' ',pi.producto_nombre) SEPARATOR ' | ') AS items_resumen
+     FROM pedidos p LEFT JOIN pedido_items pi ON pi.pedido_id=p.id
+     WHERE p.negocio_id=? AND DATE(p.fecha) BETWEEN ? AND ? GROUP BY p.id ORDER BY p.creado_en DESC`, [nid, fecha, fecha_fin]);
+  res.json(rows);
+});
+
+app.post('/api/pedidos', auth(), async (req, res) => {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const nid = req.user.rol === 'admin' ? req.body.negocio_id : req.user.negocio_id;
+    const { cliente_nombre, fecha, hora_entrega, pago, notas, items } = req.body;
+    const total = items.reduce((s, i) => s + i.cantidad * i.precio_unitario, 0);
+
+    // VALIDAR STOCK DISPONIBLE PARA CADA ITEM
+    for (const item of items) {
+      // Buscar el producto por nombre para obtener su ID y stock
+      const [productos] = await conn.query(
+        'SELECT id, stock_actual, nombre FROM productos WHERE negocio_id=? AND nombre=? AND activo=1',
+        [nid, item.producto_nombre]
+      );
+
+      if (!productos.length) {
+        await conn.rollback();
+        return res.status(404).json({ error: `Producto no encontrado: ${item.producto_nombre}` });
+      }
+
+      const producto = productos[0];
+
+      // Validar stock suficiente
+      if (parseFloat(producto.stock_actual) < parseFloat(item.cantidad)) {
+        await conn.rollback();
+        return res.status(400).json({
+          error: `Stock insuficiente para ${producto.nombre}. Disponible: ${producto.stock_actual} ${producto.unidad || 'kg'}, Solicitado: ${item.cantidad} ${item.unidad || 'kg'}`
+        });
+      }
+    }
+
+    const [r] = await conn.query(
+      'INSERT INTO pedidos (negocio_id,cliente_nombre,fecha,hora_entrega,pago,notas,total) VALUES (?,?,?,?,?,?,?)',
+      [nid, cliente_nombre, fecha, hora_entrega||null, pago||'contado', notas||'', total]);
+    const pid = r.insertId;
+
+    for (const item of items) {
+      await conn.query(
+        'INSERT INTO pedido_items (pedido_id,producto_nombre,cantidad,unidad,precio_unitario,subtotal) VALUES (?,?,?,?,?,?)',
+        [pid, item.producto_nombre, item.cantidad, item.unidad||'kg', item.precio_unitario, item.cantidad*item.precio_unitario]);
+
+      // ACTUALIZAR STOCK - Descontar cantidad vendida
+      await conn.query(
+        'UPDATE productos SET stock_actual=stock_actual-? WHERE negocio_id=? AND nombre=?',
+        [item.cantidad, nid, item.producto_nombre]
+      );
+    }
+
+    if (pago === 'credito') {
+      await conn.query(
+        'INSERT INTO cuentas (negocio_id,tipo,contraparte,concepto,monto,fecha_vence) VALUES (?,?,?,?,?,DATE_ADD(?,INTERVAL 7 DAY))',
+        [nid, 'cobrar', cliente_nombre, `Pedido #${pid}`, total, fecha]);
+    }
+    await conn.commit();
+    res.json({ id: pid, total });
+  } catch (e) { await conn.rollback(); res.status(500).json({ error: e.message }); }
+  finally { conn.release(); }
+});
+
+app.put('/api/pedidos/:id/estado', auth(), async (req, res) => {
+  await pool.query('UPDATE pedidos SET estado=? WHERE id=?', [req.body.estado, req.params.id]);
+  res.json({ ok: true });
+});
+
+app.get('/api/pedidos/:id/items', auth(), async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM pedido_items WHERE pedido_id=?', [req.params.id]);
+  res.json(rows);
+});
+
+// ── CUENTAS CxC / CxP ─────────────────────────────────────────────────────
+app.get('/api/cuentas', auth(), async (req, res) => {
+  const nid = req.user.rol === 'admin' ? req.query.negocio_id : req.user.negocio_id;
+  const tipo = req.query.tipo || 'cobrar';
+  await pool.query(`UPDATE cuentas SET estado='vencido' WHERE negocio_id=? AND tipo=? AND fecha_vence<CURDATE() AND estado='pendiente'`, [nid, tipo]);
+  const [rows] = await pool.query(
+    `SELECT *, DATEDIFF(fecha_vence, CURDATE()) AS dias_restantes FROM cuentas
+     WHERE negocio_id=? AND tipo=? AND estado<>'pagado' ORDER BY fecha_vence ASC`, [nid, tipo]);
+  res.json(rows);
+});
+
+app.post('/api/cuentas', auth(), async (req, res) => {
+  const nid = req.user.rol === 'admin' ? req.body.negocio_id : req.user.negocio_id;
+  const { tipo, contraparte, concepto, monto, fecha_vence, notas } = req.body;
+  const [r] = await pool.query(
+    'INSERT INTO cuentas (negocio_id,tipo,contraparte,concepto,monto,fecha_vence,notas) VALUES (?,?,?,?,?,?,?)',
+    [nid, tipo, contraparte, concepto, monto, fecha_vence||null, notas||'']);
+  res.json({ id: r.insertId });
+});
+
+app.put('/api/cuentas/:id/pagar', auth(), async (req, res) => {
+  await pool.query('UPDATE cuentas SET estado=?,fecha_pago=CURDATE() WHERE id=?',
+    [req.body.parcial ? 'parcial' : 'pagado', req.params.id]);
+  res.json({ ok: true });
+});
+
+// ── GASTOS FIJOS ──────────────────────────────────────────────────────────
+app.get('/api/gastos', auth(), async (req, res) => {
+  const nid = req.user.rol === 'admin' ? req.query.negocio_id : req.user.negocio_id;
+  const [rows] = await pool.query('SELECT * FROM gastos_fijos WHERE negocio_id=? ORDER BY concepto', [nid]);
+  const total = rows.reduce((s, r) => s + parseFloat(r.monto), 0);
+  res.json({ items: rows, total });
+});
+
+app.post('/api/gastos', auth(), async (req, res) => {
+  const nid = req.user.rol === 'admin' ? req.body.negocio_id : req.user.negocio_id;
+  const { concepto, monto, variable, notas } = req.body;
+  const [r] = await pool.query('INSERT INTO gastos_fijos (negocio_id,concepto,monto,variable,notas) VALUES (?,?,?,?,?)',
+    [nid, concepto, monto, variable||0, notas||'']);
+  res.json({ id: r.insertId });
+});
+
+app.put('/api/gastos/:id', auth(), async (req, res) => {
+  const { concepto, monto, variable, notas } = req.body;
+  await pool.query('UPDATE gastos_fijos SET concepto=?,monto=?,variable=?,notas=? WHERE id=?',
+    [concepto, monto, variable, notas, req.params.id]);
+  res.json({ ok: true });
+});
+
+app.delete('/api/gastos/:id', auth(), async (req, res) => {
+  await pool.query('DELETE FROM gastos_fijos WHERE id=?', [req.params.id]);
+  res.json({ ok: true });
+});
+
+// ── REPORTE MENSUAL ───────────────────────────────────────────────────────
+app.get('/api/reporte', auth(), async (req, res) => {
+  const nid = req.user.rol === 'admin' ? req.query.negocio_id : req.user.negocio_id;
+  const mes = req.query.mes || new Date().toISOString().substring(0, 7);
+  const [ventas] = await pool.query(
+    `SELECT COALESCE(SUM(total),0) AS total, COUNT(*) AS num_pedidos
+     FROM pedidos WHERE negocio_id=? AND DATE_FORMAT(fecha,'%Y-%m')=? AND estado<>'cancelado'`, [nid, mes]);
+  const [credito] = await pool.query(
+    `SELECT COALESCE(SUM(total),0) AS total FROM pedidos
+     WHERE negocio_id=? AND DATE_FORMAT(fecha,'%Y-%m')=? AND pago='credito' AND estado<>'cancelado'`, [nid, mes]);
+  const [gastos] = await pool.query('SELECT COALESCE(SUM(monto),0) AS total FROM gastos_fijos WHERE negocio_id=?', [nid]);
+  const [cxc] = await pool.query(`SELECT COALESCE(SUM(monto),0) AS total FROM cuentas WHERE negocio_id=? AND tipo='cobrar' AND estado<>'pagado'`, [nid]);
+  const [cxp] = await pool.query(`SELECT COALESCE(SUM(monto),0) AS total FROM cuentas WHERE negocio_id=? AND tipo='pagar' AND estado<>'pagado'`, [nid]);
+  const [top] = await pool.query(
+    `SELECT pi.producto_nombre, SUM(pi.subtotal) AS total_vendido, SUM(pi.cantidad) AS total_cantidad
+     FROM pedido_items pi JOIN pedidos p ON p.id=pi.pedido_id
+     WHERE p.negocio_id=? AND DATE_FORMAT(p.fecha,'%Y-%m')=? GROUP BY pi.producto_nombre ORDER BY total_vendido DESC LIMIT 5`, [nid, mes]);
+  const ingreso = parseFloat(ventas[0].total);
+  const gasto = parseFloat(gastos[0].total);
+  const utilidad = ingreso - gasto;
+  res.json({
+    mes, ingreso, gasto, utilidad,
+    num_pedidos: ventas[0].num_pedidos,
+    credito_pendiente: parseFloat(credito[0].total),
+    cxc_total: parseFloat(cxc[0].total),
+    cxp_total: parseFloat(cxp[0].total),
+    margen_pct: ingreso > 0 ? Math.round(utilidad / ingreso * 100) : 0,
+    top_productos: top
+  });
+});
+
+// ── RESUMEN ADMIN ─────────────────────────────────────────────────────────
+app.get('/api/admin/resumen', auth(['admin']), async (req, res) => {
+  const [negocios] = await pool.query('SELECT COUNT(*) AS total FROM negocios WHERE activo=1');
+  const hoy = new Date().toISOString().split('T')[0];
+  const [pedidos_hoy] = await pool.query(`SELECT COUNT(*) AS total, COALESCE(SUM(total),0) AS monto FROM pedidos WHERE fecha=? AND estado<>'cancelado'`, [hoy]);
+  const [cxc] = await pool.query(`SELECT COALESCE(SUM(monto),0) AS total FROM cuentas WHERE tipo='cobrar' AND estado<>'pagado'`);
+  const [vencidos] = await pool.query(`SELECT COUNT(*) AS total FROM cuentas WHERE estado='vencido'`);
+  res.json({
+    negocios: negocios[0].total,
+    pedidos_hoy: pedidos_hoy[0].total,
+    ventas_hoy: parseFloat(pedidos_hoy[0].monto),
+    cxc_total: parseFloat(cxc[0].total),
+    alertas_vencidas: vencidos[0].total
+  });
+});
+
+// ── MÓDULOS ───────────────────────────────────────────────────────────────
+
+// Catálogo completo de módulos (público para el frontend al cargar)
+app.get('/api/modulos', auth(), async (req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM modulos ORDER BY orden');
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Módulos habilitados para el negocio del usuario autenticado
+app.get('/api/mis-modulos', auth(), async (req, res) => {
+  try {
+    if (req.user.rol === 'admin') {
+      const [rows] = await pool.query('SELECT id FROM modulos ORDER BY orden');
+      return res.json(rows.map(r => r.id));
+    }
+    if (!req.user.negocio_id) return res.json([]);
+    const [rows] = await pool.query(
+      `SELECT modulo FROM modulos_negocio WHERE negocio_id=? AND activo=1`,
+      [req.user.negocio_id]
+    );
+    res.json(rows.map(r => r.modulo));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: ver módulos de un negocio específico
+app.get('/api/admin/negocios/:id/modulos', auth(['admin']), async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT m.*, IF(mn.modulo IS NOT NULL, 1, 0) AS habilitado
+       FROM modulos m
+       LEFT JOIN modulos_negocio mn ON mn.modulo = m.id AND mn.negocio_id = ? AND mn.activo=1
+       ORDER BY m.orden`,
+      [req.params.id]
+    );
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: reemplazar módulos de un negocio
+app.put('/api/admin/negocios/:id/modulos', auth(['admin']), async (req, res) => {
+  const { modulos } = req.body;
+  if (!Array.isArray(modulos)) return res.status(400).json({ error: 'modulos debe ser un array' });
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.query('DELETE FROM modulos_negocio WHERE negocio_id=?', [req.params.id]);
+    if (modulos.length) {
+      // Construir query dinámica para múltiples inserts
+      const placeholders = modulos.map(() => '(?, ?)').join(', ');
+      const values = modulos.flatMap(m => [req.params.id, m]);
+      await conn.query(
+        `INSERT INTO modulos_negocio (negocio_id, modulo) VALUES ${placeholders}`,
+        values
+      );
+    }
+    await conn.commit();
+    res.json({ ok: true, modulos });
+  } catch (e) {
+    await conn.rollback();
+    res.status(500).json({ error: e.message });
+  } finally {
+    conn.release();
+  }
+});
+
+// Admin: lista de negocios con sus módulos
+app.get('/api/admin/negocios', auth(['admin']), async (req, res) => {
+  try {
+    const [negocios] = await pool.query('SELECT * FROM negocios WHERE activo=1 ORDER BY nombre');
+    const [mods] = await pool.query(`SELECT negocio_id, modulo FROM modulos_negocio WHERE activo=1`);
+    const modulosPorNegocio = {};
+    mods.forEach(({ negocio_id, modulo }) => {
+      if (!modulosPorNegocio[negocio_id]) modulosPorNegocio[negocio_id] = [];
+      modulosPorNegocio[negocio_id].push(modulo);
+    });
+    res.json(negocios.map(n => ({ ...n, modulos: modulosPorNegocio[n.id] || [] })));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+const PORT = process.env.PORT || 3000;
+
+// ════════════════════════════════════════════════════════════
+// ENDPOINTS MYSTIC / ESTUDIO DE UÑAS
+// ════════════════════════════════════════════════════════════
+
+// ─── CATEGORÍAS DE SERVICIO ───
+app.get('/api/categorias-servicio', auth(), async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      'SELECT * FROM categorias_servicio WHERE negocio_id=? AND activo=1 ORDER BY orden, nombre',
+      [req.user.negocio_id]
+    );
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── SERVICIOS ───
+app.get('/api/servicios', auth(), async (req, res) => {
+  try {
+    const nid = req.user.rol === 'admin' ? (req.query.negocio_id || req.user.negocio_id) : req.user.negocio_id;
+    const [rows] = await pool.query(
+      `SELECT s.*, c.nombre AS categoria_nombre
+       FROM servicios s
+       LEFT JOIN categorias_servicio c ON s.categoria_id = c.id
+       WHERE s.negocio_id=? AND s.activo=1
+       ORDER BY c.orden, s.nombre`,
+      [nid]
+    );
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/servicios', auth(), async (req, res) => {
+  try {
+    const { categoria_id, nombre, descripcion, precio_local, precio_extranjero, duracion_min, costo_insumos } = req.body;
+    const [r] = await pool.query(
+      `INSERT INTO servicios (negocio_id, categoria_id, nombre, descripcion, precio_local, precio_extranjero, duracion_min, costo_insumos)
+       VALUES (?,?,?,?,?,?,?,?)`,
+      [req.user.negocio_id, categoria_id || null, nombre, descripcion || null, precio_local || 0, precio_extranjero || 0, duracion_min || 60, costo_insumos || 0]
+    );
+    res.json({ id: r.insertId });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/servicios/:id', auth(), async (req, res) => {
+  try {
+    const { categoria_id, nombre, descripcion, precio_local, precio_extranjero, duracion_min, costo_insumos, activo } = req.body;
+    await pool.query(
+      `UPDATE servicios SET categoria_id=?, nombre=?, descripcion=?, precio_local=?, precio_extranjero=?, duracion_min=?, costo_insumos=?, activo=?
+       WHERE id=? AND negocio_id=?`,
+      [categoria_id || null, nombre, descripcion || null, precio_local, precio_extranjero, duracion_min, costo_insumos || 0, activo !== undefined ? activo : 1, req.params.id, req.user.negocio_id]
+    );
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/servicios/:id', auth(), async (req, res) => {
+  try {
+    await pool.query(
+      'UPDATE servicios SET activo=0 WHERE id=? AND negocio_id=?',
+      [req.params.id, req.user.negocio_id]
+    );
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── MANICURISTAS ───
+app.get('/api/manicuristas', auth(), async (req, res) => {
+  try {
+    const nid = req.user.rol === 'admin' ? (req.query.negocio_id || req.user.negocio_id) : req.user.negocio_id;
+    const [rows] = await pool.query(
+      'SELECT * FROM manicuristas WHERE negocio_id=? AND activo=1 ORDER BY nombre',
+      [nid]
+    );
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/manicuristas', auth(), async (req, res) => {
+  try {
+    const nid = req.user.rol === 'admin' ? (req.query.negocio_id || req.user.negocio_id) : req.user.negocio_id;
+    const { nombre, telefono, email, comision_pct, color_calendario } = req.body;
+    const [r] = await pool.query(
+      `INSERT INTO manicuristas (negocio_id, nombre, telefono, email, comision_pct, color_calendario)
+       VALUES (?,?,?,?,?,?)`,
+      [nid, nombre, telefono || null, email || null, comision_pct || 40, color_calendario || '#B084CC']
+    );
+    res.json({ id: r.insertId });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/manicuristas/:id', auth(), async (req, res) => {
+  try {
+    const nid = req.user.rol === 'admin' ? (req.query.negocio_id || req.user.negocio_id) : req.user.negocio_id;
+    const { nombre, telefono, email, comision_pct, color_calendario, activo } = req.body;
+    await pool.query(
+      `UPDATE manicuristas SET nombre=?, telefono=?, email=?, comision_pct=?, color_calendario=?, activo=?
+       WHERE id=? AND negocio_id=?`,
+      [nombre, telefono || null, email || null, comision_pct, color_calendario, activo !== undefined ? activo : 1, req.params.id, nid]
+    );
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/manicuristas/:id', auth(), async (req, res) => {
+  try {
+    const nid = req.user.rol === 'admin' ? (req.query.negocio_id || req.user.negocio_id) : req.user.negocio_id;
+    await pool.query(
+      'UPDATE manicuristas SET activo=0 WHERE id=? AND negocio_id=?',
+      [req.params.id, nid]
+    );
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── RH: EXPEDIENTES ────────────────────────────────────────────────────
+app.get('/api/rh/expediente/:id', auth(), async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT e.*, m.nombre, m.telefono, m.email, m.comision_pct, m.color_calendario
+       FROM rh_expedientes e RIGHT JOIN manicuristas m ON m.id=e.manicurista_id
+       WHERE m.id=? AND m.negocio_id=?`,
+      [req.params.id, req.user.negocio_id || req.query.negocio_id]
+    );
+    res.json(rows[0] || {});
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/rh/expediente/:id', auth(), async (req, res) => {
+  try {
+    const { fecha_nacimiento, direccion, contacto_emerg_nombre, contacto_emerg_tel, contacto_emerg_rel, fecha_ingreso, tipo_contrato, notas } = req.body;
+    await pool.query(
+      `INSERT INTO rh_expedientes (manicurista_id, fecha_nacimiento, direccion, contacto_emerg_nombre, contacto_emerg_tel, contacto_emerg_rel, fecha_ingreso, tipo_contrato, notas)
+       VALUES (?,?,?,?,?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE fecha_nacimiento=VALUES(fecha_nacimiento), direccion=VALUES(direccion),
+       contacto_emerg_nombre=VALUES(contacto_emerg_nombre), contacto_emerg_tel=VALUES(contacto_emerg_tel),
+       contacto_emerg_rel=VALUES(contacto_emerg_rel), fecha_ingreso=VALUES(fecha_ingreso),
+       tipo_contrato=VALUES(tipo_contrato), notas=VALUES(notas)`,
+      [req.params.id, fecha_nacimiento||null, direccion||null, contacto_emerg_nombre||null, contacto_emerg_tel||null, contacto_emerg_rel||null, fecha_ingreso||null, tipo_contrato||'comision', notas||null]
+    );
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── RH: ASISTENCIAS ────────────────────────────────────────────────────
+app.get('/api/rh/asistencias', auth(), async (req, res) => {
+  try {
+    const nid = req.user.negocio_id || req.query.negocio_id;
+    const { mes, manicurista_id } = req.query;
+    let sql = `SELECT a.*, m.nombre AS tecnica FROM rh_asistencias a JOIN manicuristas m ON m.id=a.manicurista_id WHERE a.negocio_id=?`;
+    const params = [nid];
+    if (mes) { sql += ' AND DATE_FORMAT(a.fecha,"%Y-%m")=?'; params.push(mes); }
+    if (manicurista_id) { sql += ' AND a.manicurista_id=?'; params.push(manicurista_id); }
+    sql += ' ORDER BY a.fecha DESC, m.nombre';
+    const [rows] = await pool.query(sql, params);
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/rh/asistencias', auth(), async (req, res) => {
+  try {
+    const nid = req.user.negocio_id || req.query.negocio_id;
+    const { manicurista_id, fecha, hora_entrada, hora_salida, estado, nota } = req.body;
+    await pool.query(
+      `INSERT INTO rh_asistencias (negocio_id, manicurista_id, fecha, hora_entrada, hora_salida, estado, nota)
+       VALUES (?,?,?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE hora_entrada=VALUES(hora_entrada), hora_salida=VALUES(hora_salida), estado=VALUES(estado), nota=VALUES(nota)`,
+      [nid, manicurista_id, fecha, hora_entrada||null, hora_salida||null, estado||'presente', nota||null]
+    );
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── RH: INCIDENCIAS ────────────────────────────────────────────────────
+app.get('/api/rh/incidencias', auth(), async (req, res) => {
+  try {
+    const nid = req.user.negocio_id || req.query.negocio_id;
+    const { mes, manicurista_id } = req.query;
+    let sql = `SELECT i.*, m.nombre AS tecnica FROM rh_incidencias i JOIN manicuristas m ON m.id=i.manicurista_id WHERE i.negocio_id=?`;
+    const params = [nid];
+    if (mes) { sql += ' AND DATE_FORMAT(i.fecha,"%Y-%m")=?'; params.push(mes); }
+    if (manicurista_id) { sql += ' AND i.manicurista_id=?'; params.push(manicurista_id); }
+    sql += ' ORDER BY i.fecha DESC';
+    const [rows] = await pool.query(sql, params);
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/rh/incidencias', auth(), async (req, res) => {
+  try {
+    const nid = req.user.negocio_id || req.query.negocio_id;
+    const { manicurista_id, fecha, tipo, descripcion, monto } = req.body;
+    await pool.query(
+      `INSERT INTO rh_incidencias (negocio_id, manicurista_id, fecha, tipo, descripcion, monto) VALUES (?,?,?,?,?,?)`,
+      [nid, manicurista_id, fecha, tipo, descripcion||null, monto||0]
+    );
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/rh/incidencias/:id', auth(), async (req, res) => {
+  try {
+    await pool.query('DELETE FROM rh_incidencias WHERE id=?', [req.params.id]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── RH: RESUMEN MENSUAL POR TÉCNICA ────────────────────────────────────
+app.get('/api/rh/resumen', auth(), async (req, res) => {
+  try {
+    const nid = req.user.negocio_id || req.query.negocio_id;
+    const mes = req.query.mes || new Date().toISOString().slice(0,7);
+    const [tecnicas] = await pool.query('SELECT id, nombre, comision_pct FROM manicuristas WHERE negocio_id=? AND activo=1', [nid]);
+    const [citas] = await pool.query(
+      `SELECT empleado, estado, COUNT(*) as total, SUM(precio_cobrado) as ingresos, SUM(propina) as propinas
+       FROM citas WHERE negocio_id=? AND DATE_FORMAT(fecha,'%Y-%m')=?
+       GROUP BY empleado, estado`,
+      [nid, mes]
+    );
+    const [asistencias] = await pool.query(
+      `SELECT manicurista_id, estado, COUNT(*) as total FROM rh_asistencias WHERE negocio_id=? AND DATE_FORMAT(fecha,'%Y-%m')=? GROUP BY manicurista_id, estado`,
+      [nid, mes]
+    );
+    const [incidencias] = await pool.query(
+      `SELECT manicurista_id, tipo, COUNT(*) as total, SUM(monto) as monto FROM rh_incidencias WHERE negocio_id=? AND DATE_FORMAT(fecha,'%Y-%m')=? GROUP BY manicurista_id, tipo`,
+      [nid, mes]
+    );
+    res.json({ tecnicas, citas, asistencias, incidencias, mes });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── HORARIOS DE MANICURISTA ───
+app.get('/api/horarios-manicurista/:id', auth(), async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT h.* FROM horarios_manicurista h
+       JOIN manicuristas m ON m.id = h.manicurista_id
+       WHERE h.manicurista_id=? AND m.negocio_id=?
+       ORDER BY dia_semana, hora_inicio`,
+      [req.params.id, req.user.negocio_id]
+    );
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/horarios-manicurista/:id', auth(), async (req, res) => {
+  // Body: { horarios: [{dia_semana, hora_inicio, hora_fin}, ...] }
+  // Reemplaza todos los horarios del manicurista
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    // Verificar que el manicurista pertenece al negocio
+    const [check] = await conn.query(
+      'SELECT id FROM manicuristas WHERE id=? AND negocio_id=?',
+      [req.params.id, req.user.negocio_id]
+    );
+    if (!check.length) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Manicurista no encontrada' });
+    }
+    await conn.query('DELETE FROM horarios_manicurista WHERE manicurista_id=?', [req.params.id]);
+    for (const h of (req.body.horarios || [])) {
+      await conn.query(
+        'INSERT INTO horarios_manicurista (manicurista_id, dia_semana, hora_inicio, hora_fin) VALUES (?,?,?,?)',
+        [req.params.id, h.dia_semana, h.hora_inicio, h.hora_fin]
+      );
+    }
+    await conn.commit();
+    res.json({ ok: true });
+  } catch (e) {
+    await conn.rollback();
+    res.status(500).json({ error: e.message });
+  } finally {
+    conn.release();
+  }
+});
+
+// ─── CITAS ───
+app.get('/api/citas', auth(), async (req, res) => {
+  try {
+    const { fecha, desde, hasta, manicurista_id, estado, cliente_id } = req.query;
+    let sql = `SELECT c.*, cl.nombre AS cliente_nombre, cl.telefono AS cliente_telefono,
+                      m.nombre AS manicurista_nombre, m.color_calendario
+               FROM citas c
+               LEFT JOIN clientes cl ON c.cliente_id = cl.id
+               LEFT JOIN manicuristas m ON c.manicurista_id = m.id
+               WHERE c.negocio_id=?`;
+    const params = [req.user.negocio_id];
+    if (fecha) { sql += ' AND c.fecha=?'; params.push(fecha); }
+    if (desde) { sql += ' AND c.fecha>=?'; params.push(desde); }
+    if (hasta) { sql += ' AND c.fecha<=?'; params.push(hasta); }
+    if (manicurista_id) { sql += ' AND c.manicurista_id=?'; params.push(manicurista_id); }
+    if (estado) { sql += ' AND c.estado=?'; params.push(estado); }
+    if (cliente_id) { sql += ' AND c.cliente_id=?'; params.push(cliente_id); }
+    sql += ' ORDER BY c.fecha, c.hora_inicio';
+    const [rows] = await pool.query(sql, params);
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/citas/:id', auth(), async (req, res) => {
+  try {
+    const [citas] = await pool.query(
+      `SELECT c.*, cl.nombre AS cliente_nombre, cl.telefono AS cliente_telefono,
+              m.nombre AS manicurista_nombre
+       FROM citas c
+       LEFT JOIN clientes cl ON c.cliente_id = cl.id
+       LEFT JOIN manicuristas m ON c.manicurista_id = m.id
+       WHERE c.id=? AND c.negocio_id=?`,
+      [req.params.id, req.user.negocio_id]
+    );
+    if (!citas.length) return res.status(404).json({ error: 'Cita no encontrada' });
+    const [servicios] = await pool.query(
+      `SELECT cs.*, s.nombre AS servicio_nombre, s.duracion_min
+       FROM cita_servicios cs
+       JOIN servicios s ON cs.servicio_id = s.id
+       WHERE cs.cita_id=?`,
+      [req.params.id]
+    );
+    res.json({ ...citas[0], servicios });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/citas', auth(), async (req, res) => {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const { cliente_id, manicurista_id, fecha, hora_inicio, hora_fin, tipo_cliente, notas, servicios } = req.body;
+    // Calcular total desde los servicios
+    let total = 0;
+    for (const s of (servicios || [])) total += Number(s.precio_aplicado || 0);
+    const [r] = await conn.query(
+      `INSERT INTO citas (negocio_id, cliente_id, manicurista_id, fecha, hora_inicio, hora_fin, tipo_cliente, estado, total, notas, creada_por)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      [req.user.negocio_id, cliente_id || null, manicurista_id, fecha, hora_inicio, hora_fin, tipo_cliente || 'local', 'agendada', total, notas || null, req.user.id]
+    );
+    const citaId = r.insertId;
+    for (const s of (servicios || [])) {
+      await conn.query(
+        'INSERT INTO cita_servicios (cita_id, servicio_id, precio_aplicado, notas) VALUES (?,?,?,?)',
+        [citaId, s.servicio_id, s.precio_aplicado, s.notas || null]
+      );
+    }
+    await conn.commit();
+    res.json({ id: citaId, total });
+  } catch (e) {
+    await conn.rollback();
+    res.status(500).json({ error: e.message });
+  } finally {
+    conn.release();
+  }
+});
+
+app.put('/api/citas/:id', auth(), async (req, res) => {
+  try {
+    const { cliente_id, manicurista_id, fecha, hora_inicio, hora_fin, tipo_cliente, estado, total, notas } = req.body;
+    await pool.query(
+      `UPDATE citas SET cliente_id=?, manicurista_id=?, fecha=?, hora_inicio=?, hora_fin=?,
+                        tipo_cliente=?, estado=?, total=?, notas=?
+       WHERE id=? AND negocio_id=?`,
+      [cliente_id || null, manicurista_id, fecha, hora_inicio, hora_fin, tipo_cliente || 'local', estado || 'agendada', total || 0, notas || null, req.params.id, req.user.negocio_id]
+    );
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/citas/:id', auth(), async (req, res) => {
+  try {
+    await pool.query(
+      "UPDATE citas SET estado='cancelada' WHERE id=? AND negocio_id=?",
+      [req.params.id, req.user.negocio_id]
+    );
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── DISPONIBILIDAD ───
+app.get('/api/disponibilidad', auth(), async (req, res) => {
+  try {
+    const { manicurista_id, fecha } = req.query;
+    if (!manicurista_id || !fecha) return res.status(400).json({ error: 'manicurista_id y fecha son requeridos' });
+    // Día de la semana (MySQL: DAYOFWEEK devuelve 1=Dom ... 7=Sab; nuestro schema usa 0=Dom..6=Sab)
+    const [[{ dia_semana }]] = await pool.query('SELECT DAYOFWEEK(?) - 1 AS dia_semana', [fecha]);
+    // Horario del día
+    const [horarios] = await pool.query(
+      `SELECT h.hora_inicio, h.hora_fin FROM horarios_manicurista h
+       JOIN manicuristas m ON m.id = h.manicurista_id
+       WHERE h.manicurista_id=? AND h.dia_semana=? AND m.negocio_id=?`,
+      [manicurista_id, dia_semana, req.user.negocio_id]
+    );
+    // Citas del día (excluyendo canceladas)
+    const [ocupado] = await pool.query(
+      `SELECT hora_inicio, hora_fin FROM citas
+       WHERE manicurista_id=? AND fecha=? AND negocio_id=? AND estado NOT IN ('cancelada','no_asistio')
+       ORDER BY hora_inicio`,
+      [manicurista_id, fecha, req.user.negocio_id]
+    );
+    res.json({ dia_semana, horarios, ocupado });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+
+// ════════════════════════════════════════════════════════════
+// TOUCH UP + DEPÓSITO
+// ════════════════════════════════════════════════════════════
+
+// GET reglas touch up del negocio
+app.get('/api/touch-up-reglas', auth(), async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      'SELECT id, dias_min, dias_max, descuento_pct, activo FROM touch_up_reglas WHERE negocio_id=? ORDER BY dias_min',
+      [req.user.negocio_id]
+    );
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// PUT reemplazar todas las reglas (body: { reglas: [{dias_min, dias_max, descuento_pct}, ...] })
+app.put('/api/touch-up-reglas', auth(['admin']), async (req, res) => {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.query('DELETE FROM touch_up_reglas WHERE negocio_id=?', [req.user.negocio_id]);
+    for (const r of (req.body.reglas || [])) {
+      await conn.query(
+        'INSERT INTO touch_up_reglas (negocio_id, dias_min, dias_max, descuento_pct) VALUES (?,?,?,?)',
+        [req.user.negocio_id, r.dias_min, r.dias_max, r.descuento_pct]
+      );
+    }
+    await conn.commit();
+    res.json({ ok: true });
+  } catch (e) {
+    await conn.rollback();
+    res.status(500).json({ error: e.message });
+  } finally { conn.release(); }
+});
+
+// GET touch-up-check: devuelve si el cliente tiene descuento aplicable hoy/fecha
+app.get('/api/touch-up-check', auth(), async (req, res) => {
+  try {
+    const { cliente_id, fecha, servicio_id } = req.query;
+    if (!cliente_id || !fecha) {
+      return res.status(400).json({ error: 'cliente_id y fecha son requeridos' });
+    }
+    // Verificar que el servicio (si viene) aplica a touch up
+    if (servicio_id) {
+      const [[srv]] = await pool.query(
+        'SELECT aplica_touch_up FROM servicios WHERE id=? AND negocio_id=?',
+        [servicio_id, req.user.negocio_id]
+      );
+      if (!srv || !srv.aplica_touch_up) {
+        return res.json({ aplica: false, motivo: 'Servicio no elegible para touch up' });
+      }
+    }
+    // Buscar última cita completada de ese cliente con servicio elegible
+    const [ultimas] = await pool.query(
+      `SELECT c.id, c.fecha, DATEDIFF(?, c.fecha) AS dias
+       FROM citas c
+       JOIN cita_servicios cs ON cs.cita_id = c.id
+       JOIN servicios s ON s.id = cs.servicio_id
+       WHERE c.cliente_id=? AND c.negocio_id=? AND c.estado='completada' AND s.aplica_touch_up=1
+         AND c.fecha < ?
+       ORDER BY c.fecha DESC LIMIT 1`,
+      [fecha, cliente_id, req.user.negocio_id, fecha]
+    );
+    if (!ultimas.length) {
+      return res.json({ aplica: false, motivo: 'Sin visitas previas elegibles' });
+    }
+    const ultima = ultimas[0];
+    // Buscar regla aplicable
+    const [reglas] = await pool.query(
+      `SELECT descuento_pct, dias_min, dias_max FROM touch_up_reglas
+       WHERE negocio_id=? AND activo=1 AND ? BETWEEN dias_min AND dias_max LIMIT 1`,
+      [req.user.negocio_id, ultima.dias]
+    );
+    if (!reglas.length) {
+      return res.json({
+        aplica: false,
+        motivo: `Última visita hace ${ultima.dias} días (fuera de rangos de touch up)`,
+        dias_desde_ultima: ultima.dias,
+        ultima_cita_id: ultima.id,
+        ultima_fecha: ultima.fecha
+      });
+    }
+    res.json({
+      aplica: true,
+      descuento_pct: Number(reglas[0].descuento_pct),
+      dias_desde_ultima: ultima.dias,
+      rango: `${reglas[0].dias_min}-${reglas[0].dias_max} días`,
+      ultima_cita_id: ultima.id,
+      ultima_fecha: ultima.fecha
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── ACCIONES DE CITA (belleza) ────────────────────────────────────────────
+
+// Completar cita
+app.put('/api/citas/:id/completar', auth(), async (req, res) => {
+  try {
+    const { propina, metodo_pago } = req.body;
+    const [[cita]] = await pool.query(
+      'SELECT * FROM citas WHERE id=? AND negocio_id=?',
+      [req.params.id, req.user.negocio_id]
+    );
+    if (!cita) return res.status(404).json({ error: 'Cita no encontrada' });
+    const total_cobrado = Number(cita.total || 0) + Number(propina || 0);
+    await pool.query(
+      `UPDATE citas SET estado='completada', propina=?, metodo_pago=?, total_cobrado=?, fecha_completada=NOW()
+       WHERE id=? AND negocio_id=?`,
+      [propina || 0, metodo_pago || 'efectivo', total_cobrado, req.params.id, req.user.negocio_id]
+    );
+    res.json({ ok: true, total_cobrado });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Cancelar cita
+app.put('/api/citas/:id/cancelar', auth(), async (req, res) => {
+  try {
+    const { motivo } = req.body;
+    await pool.query(
+      `UPDATE citas SET estado='cancelada', notas=CONCAT(COALESCE(notas,''), ' | Cancelada: ', ?)
+       WHERE id=? AND negocio_id=?`,
+      [motivo || 'Sin motivo', req.params.id, req.user.negocio_id]
+    );
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Marcar no-show
+app.put('/api/citas/:id/no-show', auth(), async (req, res) => {
+  try {
+    await pool.query(
+      "UPDATE citas SET estado='no_asistio' WHERE id=? AND negocio_id=?",
+      [req.params.id, req.user.negocio_id]
+    );
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── CLIENTAS (salón de belleza) ───────────────────────────────────────────
+
+// Buscar clientas con total gastado
+app.get('/api/clientas', auth(), async (req, res) => {
+  try {
+    const { q } = req.query;
+    let sql = `SELECT cl.*,
+                 COALESCE(SUM(c.total_cobrado),0) AS total_gastado,
+                 COUNT(c.id) AS num_citas,
+                 MAX(c.fecha) AS ultima_visita
+               FROM clientes cl
+               LEFT JOIN citas c ON c.cliente_id = cl.id AND c.estado='completada'
+               WHERE cl.negocio_id=? AND cl.activo=1`;
+    const params = [req.user.negocio_id];
+    if (q) { sql += ' AND (cl.nombre LIKE ? OR cl.telefono LIKE ?)'; params.push(`%${q}%`, `%${q}%`); }
+    sql += ' GROUP BY cl.id ORDER BY ultima_visita DESC, cl.nombre LIMIT 50';
+    const [rows] = await pool.query(sql, params);
+    res.json(rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Crear o recuperar clienta por teléfono (upsert)
+app.post('/api/clientas', auth(), async (req, res) => {
+  try {
+    const { nombre, telefono, instagram, tipo_cliente, como_encontro } = req.body;
+    // Buscar si ya existe por teléfono en este negocio
+    const [existing] = await pool.query(
+      'SELECT id FROM clientes WHERE negocio_id=? AND telefono=? AND activo=1 LIMIT 1',
+      [req.user.negocio_id, telefono]
+    );
+    if (existing.length) {
+      // Actualizar campos de belleza si cambiaron
+      await pool.query(
+        'UPDATE clientes SET tipo_cliente=?, instagram=COALESCE(?,instagram) WHERE id=?',
+        [tipo_cliente || 'local', instagram || null, existing[0].id]
+      );
+      return res.json({ id: existing[0].id, existente: true });
+    }
+    const [r] = await pool.query(
+      'INSERT INTO clientes (negocio_id, nombre, telefono, tipo_cliente, instagram, como_encontro) VALUES (?,?,?,?,?,?)',
+      [req.user.negocio_id, nombre, telefono || '', tipo_cliente || 'local', instagram || null, como_encontro || 'admin']
+    );
+    res.json({ id: r.insertId, existente: false });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── LIQUIDACIONES ─────────────────────────────────────────────────────────
+
+// Calcular liquidaciones del mes por manicurista
+app.get('/api/liquidaciones', auth(), async (req, res) => {
+  try {
+    const mes = req.query.mes || new Date().toISOString().slice(0, 7);
+    const [liquidaciones] = await pool.query(
+      `SELECT m.id AS manicurista_id, m.nombre AS manicurista_nombre, m.comision_pct,
+              COUNT(c.id) AS num_citas_completadas,
+              COALESCE(SUM(c.total_cobrado), 0) AS total_ingresos,
+              COALESCE(SUM(c.total_cobrado * m.comision_pct / 100), 0) AS total_a_pagar
+       FROM manicuristas m
+       LEFT JOIN citas c ON c.manicurista_id = m.id
+              AND DATE_FORMAT(c.fecha,'%Y-%m')=?
+              AND c.estado='completada'
+              AND c.negocio_id=?
+       WHERE m.negocio_id=? AND m.activo=1
+       GROUP BY m.id ORDER BY m.nombre`,
+      [mes, req.user.negocio_id, req.user.negocio_id]
+    );
+    // Verificar si el mes ya está cerrado
+    const [cierre] = await pool.query(
+      'SELECT cerrado_en FROM liquidaciones_cierres WHERE negocio_id=? AND mes=?',
+      [req.user.negocio_id, mes]
+    );
+    res.json({ mes, liquidaciones, cerrado: cierre.length > 0, cerrado_en: cierre[0]?.cerrado_en || null });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Cerrar mes de liquidaciones
+app.post('/api/liquidaciones/:mes/cerrar', auth(), async (req, res) => {
+  try {
+    await pool.query(
+      'INSERT IGNORE INTO liquidaciones_cierres (negocio_id, mes, cerrado_por) VALUES (?,?,?)',
+      [req.user.negocio_id, req.params.mes, req.user.id]
+    );
+    res.json({ ok: true, mes: req.params.mes });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── DASHBOARD MENSUAL (belleza) ───────────────────────────────────────────
+
+app.get('/api/dashboard/mensual', auth(), async (req, res) => {
+  try {
+    const mes = req.query.mes || new Date().toISOString().slice(0, 7);
+    const nid = req.user.negocio_id;
+    const [[totales]] = await pool.query(
+      `SELECT
+         COALESCE(SUM(total_cobrado), 0)                                        AS ingresos_brutos,
+         COALESCE(SUM(total_cobrado * (SELECT comision_pct FROM manicuristas WHERE id=c.manicurista_id AND negocio_id=?) / 100), 0) AS comisiones_pagadas,
+         COUNT(*)                                                                AS citas_totales,
+         COALESCE(SUM(propina), 0)                                              AS propinas_totales
+       FROM citas c
+       WHERE negocio_id=? AND DATE_FORMAT(fecha,'%Y-%m')=? AND estado='completada'`,
+      [nid, nid, mes]
+    );
+    res.json({
+      mes,
+      ingresos_brutos:    parseFloat(totales.ingresos_brutos),
+      comisiones_pagadas: parseFloat(totales.comisiones_pagadas),
+      saldo_neto_empresa: parseFloat(totales.ingresos_brutos) - parseFloat(totales.comisiones_pagadas),
+      citas_totales:      totales.citas_totales,
+      propinas_totales:   parseFloat(totales.propinas_totales),
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// PUT depósito de una cita
+app.put('/api/citas/:id/deposito', auth(), async (req, res) => {
+  try {
+    const { pagado, monto, metodo } = req.body;
+    const pag = pagado ? 1 : 0;
+    // Si se marca como pagado, también se promueve de 'pendiente_deposito' a 'agendada'
+    await pool.query(
+      `UPDATE citas
+       SET deposito_pagado=?,
+           deposito_requerido = COALESCE(?, deposito_requerido),
+           deposito_metodo = COALESCE(?, deposito_metodo),
+           deposito_fecha = IF(?=1, NOW(), NULL),
+           estado = IF(?=1 AND estado='pendiente_deposito', 'agendada', estado)
+       WHERE id=? AND negocio_id=?`,
+      [pag, monto || null, metodo || null, pag, pag, req.params.id, req.user.negocio_id]
+    );
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.listen(PORT, () => console.log(`Servidor corriendo en puerto ${PORT}`));
+
+app.get('/api/clientes', auth(), async (req, res) => {
+  const nid = req.user.rol === 'admin' ? req.query.negocio_id : req.user.negocio_id;
+  if (!nid) return res.json([]);
+  const [rows] = await pool.query('SELECT * FROM clientes WHERE negocio_id=? AND activo=1 ORDER BY nombre', [nid]);
+  res.json(rows);
+});
+
+app.post('/api/clientes', auth(), async (req, res) => {
+  const nid = req.user.rol === 'admin' ? req.body.negocio_id : req.user.negocio_id;
+  const { nombre, telefono, dias_credito, limite_credito, notas } = req.body;
+  const [r] = await pool.query('INSERT INTO clientes (negocio_id,nombre,telefono,dias_credito,limite_credito,notas) VALUES (?,?,?,?,?,?)', [nid, nombre, telefono||'', dias_credito||0, limite_credito||0, notas||'']);
+  res.json({ id: r.insertId });
+});
+
+app.put('/api/clientes/:id', auth(), async (req, res) => {
+  const { nombre, telefono, dias_credito, limite_credito, notas } = req.body;
+  await pool.query('UPDATE clientes SET nombre=?,telefono=?,dias_credito=?,limite_credito=?,notas=? WHERE id=?', [nombre, telefono||'', dias_credito||0, limite_credito||0, notas||'', req.params.id]);
+  res.json({ ok: true });
+});
+
+app.get('/api/clientes/:id/productos', auth(), async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM cliente_productos WHERE cliente_id=? ORDER BY producto_nombre', [req.params.id]);
+  res.json(rows);
+});
+
+app.delete('/api/clientes/:id/productos/all', auth(), async (req, res) => {
+  await pool.query('DELETE FROM cliente_productos WHERE cliente_id=?', [req.params.id]);
+  res.json({ ok: true });
+});
+
+app.delete('/api/cuentas/:id', auth(), async (req, res) => {
+  await pool.query('DELETE FROM cuentas WHERE id=?', [req.params.id]);
+  res.json({ ok: true });
+});
+
+app.delete('/api/cuentas/:id', auth(), async (req, res) => {
+  await pool.query('DELETE FROM cuentas WHERE id=?', [req.params.id]);
+  res.json({ ok: true });
+});
+
+app.put('/api/negocios/:id', auth(['admin']), async (req, res) => {
+  const { nombre, tipo, telefono, direccion } = req.body;
+  await pool.query('UPDATE negocios SET nombre=?,tipo=?,telefono=?,direccion=? WHERE id=?',
+    [nombre, tipo, telefono||'', direccion||'', req.params.id]);
+  res.json({ ok: true });
+});
+
+app.delete('/api/negocios/:id', auth(['admin']), async (req, res) => {
+  try {
+    await pool.query('UPDATE negocios SET activo=0 WHERE id=?', [req.params.id]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── IMPORTAR CLIENTAS DESDE CSV ───────────────────────────────────────────
+// Recibe array de objetos: [{nombre, telefono, tipo_cliente, instagram}]
+app.post('/api/clientas/importar', auth(['admin']), async (req, res) => {
+  const { negocio_id, clientas } = req.body;
+  if (!negocio_id || !Array.isArray(clientas) || !clientas.length)
+    return res.status(400).json({ error: 'negocio_id y array clientas requeridos' });
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    let insertadas = 0, omitidas = 0;
+    for (const c of clientas) {
+      if (!c.nombre || !c.telefono) { omitidas++; continue; }
+      const [existing] = await conn.query(
+        'SELECT id FROM clientes WHERE negocio_id=? AND telefono=? LIMIT 1',
+        [negocio_id, String(c.telefono).trim()]
+      );
+      if (existing.length) { omitidas++; continue; }
+      await conn.query(
+        'INSERT INTO clientes (negocio_id,nombre,telefono,tipo_cliente,instagram,como_encontro) VALUES (?,?,?,?,?,?)',
+        [negocio_id, c.nombre.trim(), String(c.telefono).trim(),
+         c.tipo_cliente||'local', c.instagram||null, c.como_encontro||'importación']
+      );
+      insertadas++;
+    }
+    await conn.commit();
+    res.json({ ok: true, insertadas, omitidas });
+  } catch (e) {
+    await conn.rollback();
+    res.status(500).json({ error: e.message });
+  } finally { conn.release(); }
+});
+
+app.get('/api/usuarios', auth(['admin']), async (req, res) => {
+  const [rows] = await pool.query('SELECT id,nombre,email,rol,activo FROM usuarios ORDER BY nombre');
+  res.json(rows);
+});
+
+app.post('/api/usuarios', auth(['admin']), async (req, res) => {
+  const { nombre, email, password, rol } = req.body;
+  const bcrypt = require('bcryptjs');
+  const hash = await bcrypt.hash(password, 10);
+  // Get negocio_id from admin's negocio or from request
+  const negocio_id = req.user.negocio_id || req.body.negocio_id || 1;
+  try {
+    const [r] = await pool.query('INSERT INTO usuarios (nombre,email,password_hash,rol,negocio_id) VALUES (?,?,?,?,?)',
+      [nombre, email, hash, rol||'cliente', negocio_id]);
+    res.json({ id: r.insertId });
+  } catch(e) {
+    res.status(400).json({ error: 'El email ya existe' });
+  }
+});
+
+app.put('/api/pedidos/:id', auth(), async (req, res) => {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const { cliente_nombre, fecha, hora_entrega, pago, notas, items } = req.body;
+    const total = items.reduce((s,i) => s + i.cantidad * i.precio_unitario, 0);
+    await conn.query('UPDATE pedidos SET cliente_nombre=?,fecha=?,hora_entrega=?,pago=?,notas=?,total=? WHERE id=?',
+      [cliente_nombre, fecha, hora_entrega||null, pago, notas||'', total, req.params.id]);
+    await conn.query('DELETE FROM pedido_items WHERE pedido_id=?', [req.params.id]);
+    for(const item of items){
+      await conn.query('INSERT INTO pedido_items (pedido_id,producto_nombre,cantidad,unidad,precio_unitario,subtotal) VALUES (?,?,?,?,?,?)',
+        [req.params.id, item.producto_nombre, item.cantidad, item.unidad||'kg', item.precio_unitario, item.cantidad*item.precio_unitario]);
+    }
+    await conn.commit();
+    res.json({ ok: true });
+  } catch(e){ await conn.rollback(); res.status(500).json({ error: e.message }); }
+  finally { conn.release(); }
+});
+
+app.delete('/api/clientes/:id', auth(), async (req, res) => {
+  await pool.query('UPDATE clientes SET activo=0 WHERE id=?', [req.params.id]);
+  res.json({ ok: true });
+});
+
+// ── PROVEEDORES ──────────────────────────────
+const provSchema = `CREATE TABLE IF NOT EXISTS proveedores (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  negocio_id INT NOT NULL,
+  nombre VARCHAR(100) NOT NULL,
+  telefono VARCHAR(20),
+  contacto VARCHAR(100),
+  email VARCHAR(100),
+  dias_credito INT DEFAULT 0,
+  limite_credito DECIMAL(10,2) DEFAULT 0,
+  productos TEXT,
+  notas TEXT,
+  activo TINYINT DEFAULT 1,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+)`;
+pool.query(provSchema);
+
+app.get('/api/proveedores', auth(), async (req, res) => {
+  const nid = req.user.rol==='admin' ? req.query.negocio_id : req.user.negocio_id;
+  const [rows] = await pool.query('SELECT * FROM proveedores WHERE negocio_id=? AND activo=1 ORDER BY nombre', [nid]);
+  res.json(rows);
+});
+
+app.post('/api/proveedores', auth(), async (req, res) => {
+  const nid = req.user.rol==='admin' ? req.body.negocio_id : req.user.negocio_id;
+  const {nombre,telefono,contacto,email,dias_credito,limite_credito,productos,notas} = req.body;
+  const [r] = await pool.query('INSERT INTO proveedores (negocio_id,nombre,telefono,contacto,email,dias_credito,limite_credito,productos,notas) VALUES (?,?,?,?,?,?,?,?,?)',
+    [nid,nombre,telefono||'',contacto||'',email||'',dias_credito||0,limite_credito||0,productos||'',notas||'']);
+  res.json({id:r.insertId});
+});
+
+app.put('/api/proveedores/:id', auth(), async (req, res) => {
+  const {nombre,telefono,contacto,email,dias_credito,limite_credito,productos,notas} = req.body;
+  await pool.query('UPDATE proveedores SET nombre=?,telefono=?,contacto=?,email=?,dias_credito=?,limite_credito=?,productos=?,notas=? WHERE id=?',
+    [nombre,telefono||'',contacto||'',email||'',dias_credito||0,limite_credito||0,productos||'',notas||'',req.params.id]);
+  res.json({ok:true});
+});
+
+app.delete('/api/proveedores/:id', auth(), async (req, res) => {
+  await pool.query('UPDATE proveedores SET activo=0 WHERE id=?', [req.params.id]);
+  res.json({ok:true});
+});
+
+app.put('/api/cuentas/:id/parcial', auth(), async (req, res) => {
+  const { monto_abono, monto_restante } = req.body;
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    // Update original account with remaining amount
+    await conn.query('UPDATE cuentas SET monto=?, notas=CONCAT(IFNULL(notas,""), " | Abono: $", ?) WHERE id=?',
+      [monto_restante, monto_abono, req.params.id]);
+    await conn.commit();
+    res.json({ ok: true });
+  } catch(e) {
+    await conn.rollback();
+    res.status(500).json({ error: e.message });
+  } finally {
+    conn.release();
+  }
+});
+
+app.get('/api/repartidores', auth(), async (req, res) => {
+  const nid = req.user.rol==='admin' ? req.query.negocio_id : req.user.negocio_id;
+  const [rows] = await pool.query('SELECT * FROM repartidores WHERE negocio_id=? AND activo=1 ORDER BY nombre', [nid]);
+  res.json(rows);
+});
+
+app.post('/api/repartidores', auth(), async (req, res) => {
+  const nid = req.user.rol==='admin' ? req.body.negocio_id : req.user.negocio_id;
+  const [r] = await pool.query('INSERT INTO repartidores (negocio_id,nombre,telefono) VALUES (?,?,?)',
+    [nid, req.body.nombre, req.body.telefono||'']);
+  res.json({id:r.insertId});
+});
+
+app.put('/api/repartidores/:id', auth(), async (req, res) => {
+  await pool.query('UPDATE repartidores SET activo=? WHERE id=?', [req.body.activo, req.params.id]);
+  res.json({ok:true});
+});
+
+app.put('/api/pedidos/:id/pago', auth(), async (req, res) => {
+  const { pago } = req.body;
+  await pool.query('UPDATE pedidos SET pago=? WHERE id=?', [pago, req.params.id]);
+  res.json({ok:true});
+});
+
+// ── WHATSAPP WEBHOOK ──────────────────────────────────────────────────────
+const WHATSAPP_VERIFY_TOKEN = 'fruteria_ramiro_2026';
+
+// Verificación del webhook (requerido por Meta)
+app.get('/webhook/whatsapp', (req, res) => {
+  const mode = req.query['hub.mode'];
+  const token = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
+  if(mode === 'subscribe' && token === WHATSAPP_VERIFY_TOKEN) {
+    console.log('WhatsApp webhook verificado');
+    res.status(200).send(challenge);
+  } else {
+    res.sendStatus(403);
+  }
+});
+
+// Recepción de mensajes
+app.post('/webhook/whatsapp', async (req, res) => {
+  res.sendStatus(200); // Responder rápido a Meta
+  try {
+    const body = req.body;
+    if(body.object !== 'whatsapp_business_account') return;
+    const entry = body.entry?.[0];
+    const changes = entry?.changes?.[0];
+    const message = changes?.value?.messages?.[0];
+    if(!message || message.type !== 'text') return;
+
+    const telefono = message.from;
+    const texto = message.text.body;
+    const timestamp = new Date().toISOString();
+
+    console.log(`[WhatsApp] Mensaje de ${telefono}: ${texto}`);
+
+    // Buscar cliente por teléfono
+    const [clientes] = await pool.query(
+      'SELECT * FROM clientes WHERE negocio_id=1 AND telefono LIKE ?',
+      ['%'+telefono.slice(-10)+'%']
+    );
+    const cliente = clientes[0];
+
+    // Parsear el pedido del mensaje
+    const pedidoParsed = parsearPedido(texto, cliente);
+
+    if(pedidoParsed.productos.length > 0) {
+      // Buscar precios reales en la base de datos
+      const [prods] = await pool.query('SELECT nombre, precio_venta FROM productos WHERE negocio_id=1 AND activo=1');
+      for(const p of pedidoParsed.productos){
+        const match = prods.find(pr=>pr.nombre.toLowerCase().includes(p.nombre) || p.nombre.includes(pr.nombre.toLowerCase()));
+        if(match){
+          p.nombre = match.nombre;
+          p.precio = parseFloat(match.precio_venta);
+          p.subtotal = p.cantidad * p.precio;
+        }
+      }
+      // Crear el pedido en el sistema
+      const fecha = new Date().toISOString().split('T')[0];
+      const total = pedidoParsed.productos.reduce((s,p)=>s+p.subtotal,0);
+      const [result] = await pool.query(
+        'INSERT INTO pedidos (negocio_id,cliente_nombre,fecha,estado,pago,total,notas) VALUES (?,?,?,?,?,?,?)',
+        [1, cliente?.nombre||'WhatsApp '+telefono, fecha, 'nuevo', 
+         cliente?.dias_credito>0?'credito':'contado', total,
+         'Pedido por WhatsApp - '+texto.substring(0,100)]
+      );
+      const pedidoId = result.insertId;
+
+      for(const prod of pedidoParsed.productos) {
+        await pool.query(
+          'INSERT INTO pedido_items (pedido_id,producto_nombre,cantidad,unidad,precio_unitario,subtotal) VALUES (?,?,?,?,?,?)',
+          [pedidoId, prod.nombre, prod.cantidad, prod.unidad, prod.precio, prod.subtotal]
+        );
+      }
+
+      console.log(`[WhatsApp] Pedido #${pedidoId} creado para ${cliente?.nombre||telefono} - Total: $${total}`);
+      // Aquí irá el envío de respuesta por WhatsApp cuando tengas el token
+    } else {
+      console.log(`[WhatsApp] Mensaje no reconocido como pedido: ${texto}`);
+    }
+  } catch(err) {
+    console.error('[WhatsApp] Error:', err.message);
+  }
+});
+
+function parsearPedido(texto, cliente) {
+  const productos = [];
+  const lineas = texto.toLowerCase().split(/[\n,]/);
+  
+  // Palabras clave a ignorar
+  const ignorar = ['hola','buenos','buenas','días','tardes','noches','por','favor','me','mandas','quiero','necesito','para','las','los','gracias'];
+  
+  for(const linea of lineas) {
+    // Buscar patrón: número + unidad + producto
+    const match = linea.match(/(\d+\.?\d*)\s*(kg|kilo|kilos|pz|pieza|piezas|lt|litro|litros|manojo|manojos)?\s+(.+)/);
+    if(!match) continue;
+    
+    const cantidad = parseFloat(match[1]);
+    const unidad = match[2]?.replace(/s$/,'').replace('kilo','kg').replace('litro','L').replace('pieza','pz').replace('manojo','manojo') || 'kg';
+    const nombreBuscado = match[3].trim().replace(/[^a-záéíóúüñ\s]/gi,'').trim();
+    
+    if(!nombreBuscado || ignorar.includes(nombreBuscado)) continue;
+    
+    // Buscar producto en la base de datos (aproximado)
+    // Se hace en tiempo real en el endpoint
+    productos.push({
+      nombre: nombreBuscado,
+      cantidad,
+      unidad,
+      precio: 0,
+      subtotal: 0
+    });
+  }
+  
+  return { productos };
+}
+
+app.post('/api/usuarios/cambiar-pass', auth(), async (req, res) => {
+  const { password_actual, password_nueva } = req.body;
+  const bcrypt = require('bcryptjs');
+  const [rows] = await pool.query('SELECT * FROM usuarios WHERE id=?', [req.user.id]);
+  const user = rows[0];
+  if(!user) return res.status(404).json({ error: 'Usuario no encontrado' });
+  const ok = await bcrypt.compare(password_actual, user.password_hash);
+  if(!ok) return res.status(400).json({ error: 'Contraseña actual incorrecta' });
+  const hash = await bcrypt.hash(password_nueva, 10);
+  await pool.query('UPDATE usuarios SET password_hash=? WHERE id=?', [hash, req.user.id]);
+  res.json({ ok: true });
+});
+
+app.put('/api/usuarios/:id', auth(), async (req, res) => {
+  const { nombre, email, rol, password } = req.body;
+  const bcrypt = require('bcryptjs');
+  if(password) {
+    const hash = await bcrypt.hash(password, 10);
+    await pool.query('UPDATE usuarios SET nombre=?,email=?,rol=?,password_hash=? WHERE id=?',
+      [nombre, email, rol, hash, req.params.id]);
+  } else {
+    await pool.query('UPDATE usuarios SET nombre=?,email=?,rol=? WHERE id=?',
+      [nombre, email, rol, req.params.id]);
+  }
+  res.json({ ok: true });
+});
+
+app.delete('/api/usuarios/:id', auth(), async (req, res) => {
+  await pool.query('UPDATE usuarios SET activo=0 WHERE id=?', [req.params.id]);
+  res.json({ ok: true });
+});
+
+// ===== RUTAS B2C PARA FRUTERÍAS =====
+// Prefix: /api/b2c
+
+// Actualizar middleware auth para soportar clientes B2C
+function authB2C(roles = []) {
+  return async (req, res, next) => {
+    const token = req.headers.authorization?.split(' ')[1];
+    if (!token) return res.status(401).json({ error: 'Sin token' });
+    try {
+      const decoded = jwt.verify(token, JWT_SECRET);
+
+      // Soportar tanto usuarios admin como clientes B2C
+      let user;
+      if (decoded.role === 'cliente_b2c') {
+        const [clientes] = await pool.query(
+          'SELECT * FROM clientes_b2c WHERE id = ? AND activo=1',
+          [decoded.userId]
+        );
+        user = clientes[0];
+      } else {
+        // Usuarios existentes (admin, cliente)
+        const [users] = await pool.query(
+          'SELECT * FROM usuarios WHERE id = ? AND activo=1',
+          [decoded.userId]
+        );
+        user = users[0];
+      }
+
+      if (!user) return res.status(401).json({ error: 'Usuario inválido' });
+
+      // Verificar roles
+      const userRole = decoded.role === 'cliente_b2c' ? 'cliente_b2c' : decoded.rol;
+      if (roles.length && !roles.includes(userRole)) {
+        return res.status(403).json({ error: 'Sin permiso' });
+      }
+
+      req.user = { ...user, role: userRole };
+      next();
+    } catch (e) {
+      console.error('Error en authB2C:', e);
+      res.status(401).json({ error: 'Token inválido' });
+    }
+  };
+}
+
+// Registro de cliente B2C
+app.post('/api/b2c/register', async (req, res) => {
+  try {
+    const { negocio_id, nombre, email, password, telefono, direccion } = req.body;
+
+    if (!negocio_id || !nombre || !email || !password) {
+      return res.status(400).json({ error: 'Faltan campos requeridos' });
+    }
+
+    // Verificar que el negocio existe
+    const [negocios] = await pool.query('SELECT id FROM negocios WHERE id=?', [negocio_id]);
+    if (!negocios.length) return res.status(404).json({ error: 'Negocio no encontrado' });
+
+    // Verificar que el email no existe
+    const [existentes] = await pool.query(
+      'SELECT id FROM clientes_b2c WHERE email=? AND negocio_id=?',
+      [email, negocio_id]
+    );
+    if (existentes.length) return res.status(400).json({ error: 'El email ya está registrado' });
+
+    // Hash password
+    const password_hash = await bcrypt.hash(password, 10);
+
+    // Crear cliente
+    const [r] = await pool.query(
+      'INSERT INTO clientes_b2c (negocio_id, nombre, email, password_hash, telefono, direccion) VALUES (?,?,?,?,?,?)',
+      [negocio_id, nombre, email, password_hash, telefono || null, direccion || null]
+    );
+
+    // Generar token
+    const token = jwt.sign(
+      { userId: r.insertId, role: 'cliente_b2c', negocio_id },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+
+    const [clientes] = await pool.query('SELECT id, nombre, email, negocio_id FROM clientes_b2c WHERE id=?', [r.insertId]);
+
+    res.json({
+      token,
+      cliente: clientes[0],
+      mensaje: 'Registro exitoso'
+    });
+  } catch (e) {
+    console.error('Error en registro B2C:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Login de cliente B2C
+app.post('/api/b2c/login', async (req, res) => {
+  try {
+    const { email, password, negocio_id } = req.body;
+
+    if (!email || !password || !negocio_id) {
+      return res.status(400).json({ error: 'Faltan campos requeridos' });
+    }
+
+    const [clientes] = await pool.query(
+      'SELECT * FROM clientes_b2c WHERE email=? AND negocio_id=? AND activo=1',
+      [email, negocio_id]
+    );
+
+    if (!clientes.length) return res.status(401).json({ error: 'Credenciales incorrectas' });
+
+    const cliente = clientes[0];
+    const ok = await bcrypt.compare(password, cliente.password_hash);
+    if (!ok) return res.status(401).json({ error: 'Credenciales incorrectas' });
+
+    const token = jwt.sign(
+      { userId: cliente.id, role: 'cliente_b2c', negocio_id },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+
+    const { password_hash, ...clienteSinPass } = cliente;
+
+    res.json({
+      token,
+      cliente: clienteSinPass
+    });
+  } catch (e) {
+    console.error('Error en login B2C:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Catálogo de productos (público, no requiere auth)
+app.get('/api/b2c/productos', async (req, res) => {
+  try {
+    const { negocio_id, categoria, buscar } = req.query;
+
+    if (!negocio_id) {
+      return res.status(400).json({ error: 'negocio_id es requerido' });
+    }
+
+    let query = `
+      SELECT
+        id,
+        nombre,
+        descripcion,
+        precio_venta,
+        unidad,
+        stock_actual,
+        imagen,
+        categoria_fruta,
+        categoria_verdura,
+        merma_pct
+      FROM productos
+      WHERE negocio_id=? AND activo=1 AND stock_actual>0
+    `;
+    const params = [negocio_id];
+
+    if (categoria) {
+      query += ' AND (categoria_fruta=? OR categoria_verdura=?)';
+      params.push(categoria, categoria);
+    }
+
+    if (buscar) {
+      query += ' AND nombre LIKE ?';
+      params.push(`%${buscar}%`);
+    }
+
+    query += ' ORDER BY nombre ASC';
+
+    const [productos] = await pool.query(query, params);
+    res.json(productos);
+  } catch (e) {
+    console.error('Error en productos B2C:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Obtener carrito activo del cliente
+app.get('/api/b2c/carrito', authB2C(['cliente_b2c', 'admin']), async (req, res) => {
+  try {
+    const cliente_id = req.user.role === 'cliente_b2c' ? req.user.id : null;
+    const negocio_id = req.user.negocio_id || req.user.negocio_id;
+
+    let query = `
+      SELECT
+        ci.id,
+        ci.producto_id,
+        p.nombre,
+        p.descripcion,
+        p.imagen,
+        p.unidad,
+        ci.cantidad,
+        ci.precio_unitario,
+        ci.subtotal
+      FROM carrito_items ci
+      JOIN carritos_compras c ON ci.carrito_id = c.id
+      JOIN productos p ON ci.producto_id = p.id
+      WHERE c.activo=1 AND c.negocio_id=?
+    `;
+    const params = [negocio_id];
+
+    if (cliente_id) {
+      query += ' AND c.cliente_id=?';
+      params.push(cliente_id);
+    }
+
+    const [items] = await pool.query(query, params);
+
+    const total = items.reduce((sum, item) => sum + parseFloat(item.subtotal), 0);
+
+    res.json({ items, total });
+  } catch (e) {
+    console.error('Error en carrito obtener:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Agregar item al carrito
+app.post('/api/b2c/carrito/items', authB2C(['cliente_b2c']), async (req, res) => {
+  const conn = await pool.getConnection();
+  try {
+    const { producto_id, cantidad } = req.body;
+    const cliente_id = req.user.id;
+    const negocio_id = req.user.negocio_id;
+
+    if (!producto_id || !cantidad || cantidad <= 0) {
+      return res.status(400).json({ error: 'producto_id y cantidad son requeridos' });
+    }
+
+    await conn.beginTransaction();
+
+    // Obtener producto
+    const [productos] = await conn.query(
+      'SELECT id, nombre, precio_venta, stock_actual FROM productos WHERE id=? AND negocio_id=? AND activo=1',
+      [producto_id, negocio_id]
+    );
+
+    if (!productos.length) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Producto no encontrado' });
+    }
+
+    const producto = productos[0];
+
+    // Verificar stock
+    if (parseFloat(producto.stock_actual) < parseFloat(cantidad)) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Stock insuficiente' });
+    }
+
+    // Buscar o crear carrito activo
+    let [carritos] = await conn.query(
+      'SELECT id FROM carritos_compras WHERE cliente_id=? AND activo=1',
+      [cliente_id]
+    );
+
+    let carrito_id;
+    if (!carritos.length) {
+      const [r] = await conn.query(
+        'INSERT INTO carritos_compras (negocio_id, cliente_id) VALUES (?,?)',
+        [negocio_id, cliente_id]
+      );
+      carrito_id = r.insertId;
+    } else {
+      carrito_id = carritos[0].id;
+    }
+
+    // Verificar si el producto ya está en el carrito
+    const [existentes] = await conn.query(
+      'SELECT id, cantidad FROM carrito_items WHERE carrito_id=? AND producto_id=?',
+      [carrito_id, producto_id]
+    );
+
+    if (existentes.length) {
+      // Actualizar cantidad
+      const nuevaCantidad = parseFloat(existentes[0].cantidad) + parseFloat(cantidad);
+      await conn.query(
+        'UPDATE carrito_items SET cantidad=? WHERE id=?',
+        [nuevaCantidad, existentes[0].id]
+      );
+    } else {
+      // Agregar nuevo item
+      await conn.query(
+        'INSERT INTO carrito_items (carrito_id, producto_id, cantidad, precio_unitario) VALUES (?,?,?,?)',
+        [carrito_id, producto_id, cantidad, producto.precio_venta]
+      );
+    }
+
+    await conn.commit();
+
+    // Obtener carrito actualizado
+    const [items] = await pool.query(`
+      SELECT
+        ci.id,
+        ci.producto_id,
+        p.nombre,
+        p.unidad,
+        ci.cantidad,
+        ci.precio_unitario,
+        ci.subtotal
+      FROM carrito_items ci
+      JOIN carritos_compras c ON ci.carrito_id = c.id
+      JOIN productos p ON ci.producto_id = p.id
+      WHERE c.id=?
+    `, [carrito_id]);
+
+    const total = items.reduce((sum, item) => sum + parseFloat(item.subtotal), 0);
+
+    res.json({ items, total });
+  } catch (e) {
+    await conn.rollback();
+    console.error('Error en carrito agregar:', e);
+    res.status(500).json({ error: e.message });
+  } finally {
+    conn.release();
+  }
+});
+
+// Eliminar item del carrito
+app.delete('/api/b2c/carrito/items/:id', authB2C(['cliente_b2c']), async (req, res) => {
+  try {
+    const item_id = req.params.id;
+    const cliente_id = req.user.id;
+    const negocio_id = req.user.negocio_id;
+
+    // Verificar que el item pertenece al carrito del cliente
+    const [items] = await pool.query(`
+      SELECT ci.id
+      FROM carrito_items ci
+      JOIN carritos_compras c ON ci.carrito_id = c.id
+      WHERE ci.id=? AND c.cliente_id=? AND c.negocio_id=? AND c.activo=1
+    `, [item_id, cliente_id, negocio_id]);
+
+    if (!items.length) {
+      return res.status(404).json({ error: 'Item no encontrado' });
+    }
+
+    await pool.query('DELETE FROM carrito_items WHERE id=?', [item_id]);
+
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('Error en carrito eliminar:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Actualizar cantidad de item
+app.put('/api/b2c/carrito/items/:id', authB2C(['cliente_b2c']), async (req, res) => {
+  try {
+    const { cantidad } = req.body;
+    const item_id = req.params.id;
+    const cliente_id = req.user.id;
+    const negocio_id = req.user.negocio_id;
+
+    if (!cantidad || cantidad <= 0) {
+      return res.status(400).json({ error: 'Cantidad debe ser mayor a 0' });
+    }
+
+    // Verificar que el item pertenece al carrito del cliente
+    const [items] = await pool.query(`
+      SELECT ci.id, p.stock_actual
+      FROM carrito_items ci
+      JOIN carritos_compras c ON ci.carrito_id = c.id
+      JOIN productos p ON ci.producto_id = p.id
+      WHERE ci.id=? AND c.cliente_id=? AND c.negocio_id=? AND c.activo=1
+    `, [item_id, cliente_id, negocio_id]);
+
+    if (!items.length) {
+      return res.status(404).json({ error: 'Item no encontrado' });
+    }
+
+    if (parseFloat(items[0].stock_actual) < parseFloat(cantidad)) {
+      return res.status(400).json({ error: 'Stock insuficiente' });
+    }
+
+    await pool.query('UPDATE carrito_items SET cantidad=? WHERE id=?', [cantidad, item_id]);
+
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('Error en carrito actualizar:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Checkout: Convertir carrito en pedido
+app.post('/api/b2c/checkout', authB2C(['cliente_b2c']), async (req, res) => {
+  const conn = await pool.getConnection();
+  try {
+    const { direccion_entrega, notas } = req.body;
+    const cliente_id = req.user.id;
+    const negocio_id = req.user.negocio_id;
+
+    await conn.beginTransaction();
+
+    // Obtener carrito activo
+    const [carritos] = await conn.query(
+      'SELECT id FROM carritos_compras WHERE cliente_id=? AND activo=1',
+      [cliente_id]
+    );
+
+    if (!carritos.length) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'No hay carrito activo' });
+    }
+
+    const carrito_id = carritos[0].id;
+
+    // Obtener items del carrito
+    const [items] = await conn.query(`
+      SELECT
+        ci.id,
+        ci.producto_id,
+        ci.cantidad,
+        ci.precio_unitario,
+        ci.subtotal,
+        p.nombre,
+        p.unidad,
+        p.stock_actual
+      FROM carrito_items ci
+      JOIN productos p ON ci.producto_id = p.id
+      WHERE ci.carrito_id=?
+    `, [carrito_id]);
+
+    if (!items.length) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'El carrito está vacío' });
+    }
+
+    // VALIDAR STOCK DISPONIBLE
+    for (const item of items) {
+      if (parseFloat(item.stock_actual) < parseFloat(item.cantidad)) {
+        await conn.rollback();
+        return res.status(400).json({
+          error: `Stock insuficiente para ${item.nombre}. Disponible: ${item.stock_actual} ${item.unidad || 'kg'}, Solicitado: ${item.cantidad} ${item.unidad || 'kg'}`
+        });
+      }
+    }
+
+    // Calcular total
+    const total = items.reduce((sum, item) => sum + parseFloat(item.subtotal), 0);
+
+    // Crear pedido
+    const [pedidos] = await conn.query(`
+      INSERT INTO pedidos (
+        negocio_id, cliente_b2c_id, tipo_pedido, estado, pago, total, notas, fecha
+      ) VALUES (?, ?, 'b2c', 'nuevo', 'contado', ?, ?, CURDATE())
+    `, [negocio_id, cliente_id, total, notas || 'Pedido B2C']);
+
+    const pedido_id = pedidos.insertId;
+
+    // Migrar items a pedido_items
+    for (const item of items) {
+      await conn.query(`
+        INSERT INTO pedido_items (pedido_id, producto_nombre, cantidad, unidad, precio_unitario, tipo_unidad)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `, [pedido_id, item.nombre, item.cantidad, item.unidad, item.precio_unitario, item.unidad]);
+
+      // Actualizar stock
+      await conn.query(
+        'UPDATE productos SET stock_actual=stock_actual-? WHERE id=?',
+        [item.cantidad, item.producto_id]
+      );
+    }
+
+    // Actualizar pedido con cliente_b2c_id
+    await conn.query(
+      'UPDATE pedidos SET cliente_b2c_id=? WHERE id=?',
+      [cliente_id, pedido_id]
+    );
+
+    // Desactivar carrito
+    await conn.query(
+      'UPDATE carritos_compras SET activo=0 WHERE id=?',
+      [carrito_id]
+    );
+
+    await conn.commit();
+
+    res.json({
+      pedido_id,
+      mensaje: 'Pedido creado exitosamente',
+      total
+    });
+  } catch (e) {
+    await conn.rollback();
+    console.error('Error en checkout:', e);
+    res.status(500).json({ error: e.message });
+  } finally {
+    conn.release();
+  }
+});
+
+// Historial de pedidos del cliente B2C
+app.get('/api/b2c/pedidos', authB2C(['cliente_b2c']), async (req, res) => {
+  try {
+    const cliente_id = req.user.id;
+    const negocio_id = req.user.negocio_id;
+
+    const [pedidos] = await pool.query(`
+      SELECT
+        p.id,
+        p.fecha,
+        p.estado,
+        p.total,
+        p.pago,
+        p.notas
+      FROM pedidos p
+      WHERE p.cliente_b2c_id=? AND p.negocio_id=? AND p.tipo_pedido='b2c'
+      ORDER BY p.fecha DESC
+    `, [cliente_id, negocio_id]);
+
+    res.json(pedidos);
+  } catch (e) {
+    console.error('Error en pedidos B2C:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Detalle de pedido específico
+app.get('/api/b2c/pedidos/:id', authB2C(['cliente_b2c']), async (req, res) => {
+  try {
+    const pedido_id = req.params.id;
+    const cliente_id = req.user.id;
+
+    // Obtener pedido
+    const [pedidos] = await pool.query(`
+      SELECT
+        p.id,
+        p.fecha_pedido,
+        p.estado,
+        p.total,
+        p.metodo_pago,
+        p.notas
+      FROM pedidos p
+      WHERE p.id=? AND p.cliente_b2c_id=? AND p.tipo_pedido='b2c'
+    `, [pedido_id, cliente_id]);
+
+    if (!pedidos.length) {
+      return res.status(404).json({ error: 'Pedido no encontrado' });
+    }
+
+    // Obtener items del pedido
+    const [items] = await pool.query(`
+      SELECT
+        pi.id,
+        pi.producto_id,
+        p.nombre,
+        pi.cantidad,
+        pi.precio_unitario,
+        pi.tipo_unidad,
+        (pi.cantidad * pi.precio_unitario) as subtotal
+      FROM pedido_items pi
+      JOIN productos p ON pi.producto_id = p.id
+      WHERE pi.pedido_id=?
+    `, [pedido_id]);
+
+    res.json({
+      pedido: pedidos[0],
+      items
+    });
+  } catch (e) {
+    console.error('Error en detalle pedido B2C:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
